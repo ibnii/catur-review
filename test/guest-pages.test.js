@@ -58,7 +58,10 @@ test('link game membuka review netral: nama tiap pemain di sisi papannya, dan ik
   assert.deepEqual([...document.querySelectorAll('.ringstat span')].map((x) => x.textContent), ['Alfa', 'Hikaru']);
   await until(() => /Alfa menang/.test(text('.coachbox .head')) && /Hikaru membuat 1 kesalahan/.test(text('.say')), 'ringkasan');
   assert.doesNotMatch($('#view').textContent, /\bkamu\b/i);
-  $('[data-a=flip]').click(); assert.deepEqual(sides(), ['Alfa', 'Hikaru']); $('[data-a=flip]').click();
+  const flip = $('[data-a=flip]'), label = () => [flip.textContent.trim(), flip.getAttribute('aria-label'), flip.title];
+  assert.deepEqual(label(), ['Lihat dari sisi Hitam', 'Lihat dari sisi Hitam', 'Lihat dari sisi Hitam (F)']);
+  flip.click(); assert.deepEqual(sides(), ['Alfa', 'Hikaru']); assert.equal(label()[0], 'Lihat dari sisi Putih'); assert.equal(label()[1], 'Lihat dari sisi Putih');
+  flip.click(); assert.deepEqual(sides(), ['Hikaru', 'Alfa']); assert.equal(label()[0], 'Lihat dari sisi Hitam');
   await go(`#/review/${uuid(1)}/4`, '.actions [data-a=retry]'); assert.match(text('.say'), /Alfa/); assert.doesNotMatch(text('.say'), /\bkamu|lawanmu|\bHitam\b/i);
   $('.actions [data-a=retry]').click(); await until(() => /Di sini Hikaru main Ke7/.test(text('.say')), 'coba lagi');
 });

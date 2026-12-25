@@ -36,10 +36,16 @@ function mount(view, data, startPly, alive) {
   view.innerHTML = `<section class="stage"><div class="player foe"></div><div class="boardhost"></div><div class="player me"></div></section>
   <aside class="panel"><div class="mid"><div class="coachbox"></div><div class="body"></div></div>
   <div class="graph"></div>
-  <div class="ctrl"><button data-a="first" aria-label="Awal">${UI.first}</button><button data-a="prev" aria-label="Mundur">${UI.prev}</button><button data-a="auto" aria-label="Putar otomatis" class="big">${UI.play}</button><button data-a="next" aria-label="Maju">${UI.next}</button><button data-a="last" aria-label="Akhir">${UI.last}</button><button data-a="flip" aria-label="Balik papan">${UI.flip}</button></div></aside>`;
+  <div class="ctrl"><button data-a="first" aria-label="Awal">${UI.first}</button><button data-a="prev" aria-label="Mundur">${UI.prev}</button><button data-a="auto" aria-label="Putar otomatis" class="big">${UI.play}</button><button data-a="next" aria-label="Maju">${UI.next}</button><button data-a="last" aria-label="Akhir">${UI.last}</button><button data-a="flip">${UI.flip}<span></span></button></div></aside>`;
   const board = makeBoard($('.boardhost', view), { orientation: me, onMove }), owl = makeOwl($('.coachbox', view)), body = $('.body', view);
 
   const unbind = bindSan(view, board);
+  /** Tombol balik menyebut sisi yang akan dituju. Teksnya terlihat di ringkasan; di deretan kontrol cukup ikonnya. */
+  function flipLabel() {
+    const b = $('[data-a=flip]', view), t = `Lihat dari sisi ${board.side === 'w' ? 'Hitam' : 'Putih'}`;
+    $('span', b).textContent = t; b.setAttribute('aria-label', t); b.title = `${t} (F)`;
+  }
+  flipLabel();
   // Panah hijau = langkah yang seharusnya dimainkan; muncul di setiap langkah yang bukan pilihan terbaik.
   const shouldBe = (r) => (r && !r.isBest && !['book', 'forced'].includes(r.label) && r.over !== 'mate' && r.best.uci ? [arrow(r.best.uci)] : []);
   const mapOf = (r) => (r.map ??= sanMap([...(r.isBest ? [] : [{ id: 'played', fen: r.fenBefore, san: [r.san], kind: 'old' }]), { id: 'best', fen: r.fenBefore, san: r.best.san, mine: true }, { id: 'reply', fen: r.fen, san: r.reply.san, mine: false }, ...threatLines(r)], [{ fen: r.fenBefore, kind: 'old' }, { fen: r.fen, kind: 'threat' }]));
@@ -218,7 +224,7 @@ function mount(view, data, startPly, alive) {
       if (!next()) return select(at);
       select(next()); auto = setInterval(() => (next() ? select(next()) : stop()), 2100); $('[data-a=auto]', view).innerHTML = UI.pause; $('[data-a=auto]', view).setAttribute('aria-label', 'Jeda');
     },
-    flip: () => { board.flip(); play('click'); if (mode === 'summary') { board.show(review.startFen, { effects: false }); board.evalBar(0.5, '0.0'); players(); } else if (walking()) { paint(at); players(); } else select(at); },
+    flip: () => { board.flip(); flipLabel(); play('click'); if (mode === 'summary') { board.show(review.startFen, { effects: false }); board.evalBar(0.5, '0.0'); players(); } else if (walking()) { paint(at); players(); } else select(at); },
     key: () => { stop(); startWalk(); const r = rows.find((x) => x.ply > cur && key(x)); r ? go(r.ply) : toast('Tidak ada momen penting lagi.'); },
     claude: () => { askCoach(); coachChip(); },
     retry, sum: () => summary(), best: () => { const r = rows[cur - 1]; playLine(r.fenBefore, r.best.pv, `Ide ${esc(r.best.san[0])}`, `Seharusnya ${r.best.san.slice(0, 6).join(' ')}.`); },
