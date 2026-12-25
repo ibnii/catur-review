@@ -1,0 +1,70 @@
+import { $, $$, esc, api, toast } from './util.js';
+import { icon, UI } from './icons.js';
+import { play } from './sfx.js';
+import { profile, setProfile } from './app.js';
+
+const state = { month: null, type: 'all', result: 'all' };
+const RES = { win: 'Menang', loss: 'Kalah', draw: 'Remis' };
+const monthName = (m) => new Date(m.replace('/', '-') + '-15').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+export default async function home(view, { alive }) {
+  let p = await profile;
+  state.month ??= p.months[0];
+  let games = [], limit = 30, busy = false;
+  if (!alive()) return;
+  const months = () => p.months.map((m) => `<option value="${m}" ${m === state.month ? 'selected' : ''}>${monthName(m)}</option>`).join('');
+  const chips = (k, o) => `<div class="chips" role="group">${o.map(([v, t]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${state[k] === v}">${t}</button>`).join('')}</div>`;
+  view.innerHTML = `<header class="top"><div><h1>Mau bedah game yang mana?</h1><p>Game ${esc(p.user)} dari chess.com, dianalisis Stockfish di Mac kamu.</p></div>
+  <div class="acts"><button class="btn ghost" id="refresh" title="Ambil game terbaru dari chess.com">${UI.refresh}<span>Refresh</span></button><button class="btn ghost" id="many">Analisis 10 terbaru</button></div></header>
+  <div class="filters"><select id="month" aria-label="Bulan">${months()}</select>
+  ${chips('type', [['all', 'Semua'], ['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet']])}${chips('result', [['all', 'Semua hasil'], ['win', 'Menang'], ['loss', 'Kalah'], ['draw', 'Remis']])}</div><div id="list" class="games"></div>`;
+  const list = $('#list', view);
+  const shown = () => games.filter((g) => (state.type === 'all' || g.type === state.type) && (state.result === 'all' || g.result === state.result));
+  function draw() {
+    const all = shown();
+    list.innerHTML = all.slice(0, limit).map((g, i) => `<a class="game ${g.result}" href="#/review/${g.id}" style="--i:${Math.min(i, 14)}">
+      <span class="disc ${g.color}" title="Kamu main ${g.color === 'w' ? 'putih' : 'hitam'}"></span>
+      <span class="who"><b>${esc(g.foe.name)}</b> <small>${g.foe.rating}</small><em>${esc(g.opening || 'Opening tidak dikenal')}</em></span>
+      <span class="res">${RES[g.result]}<small>${esc(g.reason)}</small></span>
+      <span class="meta">${g.type}<small>${g.moves ? g.moves + ' langkah' : ''}</small></span>
+      <span class="date">${new Date(g.end * 1000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}<small>${new Date(g.end * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</small></span>
+      <span class="acc">${g.accuracy !== null ? `<b>${g.accuracy}</b><small>${['brilliant', 'blunder'].filter((l) => g.counts[l]).map((l) => icon(l, 15) + g.counts[l]).join(' ') || 'akurasi'}</small>` : '<i>Review</i>'}</span></a>`).join('')
+      + (all.length > limit ? `<button class="btn ghost more">Tampilkan ${Math.min(30, all.length - limit)} lagi</button>` : '') || '<div class="empty"><p>Tidak ada game dengan filter ini. Coba bulan atau jenis lain.</p></div>';
+    $('.more', list)?.addEventListener('click', () => { limit += 30; draw(); });
+  }
+  async function load(quiet) {
+    if (!quiet) list.innerHTML = '<div class="load"><i></i><i></i><i></i></div>';
+    const m = state.month, got = await api('games?month=' + m);
+    if (alive() && m === state.month) { games = got; draw(); }
+  }
+  $('#month', view).onchange = (e) => { state.month = e.target.value; limit = 30; load().catch((x) => toast(x.message)); };
+  $$('.chip', view).forEach((b) => (b.onclick = () => { state[b.dataset.k] = b.dataset.v; $$(`.chip[data-k=${b.dataset.k}]`, view).forEach((x) => x.setAttribute('aria-pressed', x === b)); limit = 30; draw(); }));
+  $('#refresh', view).onclick = async (e) => {
+    const btn = e.currentTarget, label = $('span', btn);
+    btn.disabled = true; label.textContent = 'Mengecek…';
+    try {
+      const { profile: fresh, added } = await api('refresh', {});
+      setProfile(fresh);
+      if (!alive()) return;
+      p = fresh;
+      if (added.length) { state.month = p.months[0]; limit = 30; }
+      $('#month', view).innerHTML = months();
+      await load(true);
+      const hidden = added.length && !shown().some((g) => added.includes(g.id));
+      toast(added.length ? `${added.length} game baru.${hidden ? ' Tidak terlihat karena filter.' : ''}` : 'Belum ada game baru. Data chess.com bisa telat, coba lagi beberapa menit lagi.');
+    } catch (x) { if (alive()) toast(x.message); }
+    finally { btn.disabled = false; label.textContent = 'Refresh'; }
+  };
+  $('#many', view).onclick = async (e) => {
+    if (busy) return; busy = true;
+    const todo = shown().filter((g) => g.accuracy === null).slice(0, 10), btn = e.currentTarget;
+    for (let i = 0; i < todo.length && alive(); i++) {
+      btn.textContent = `Menganalisis ${i + 1} dari ${todo.length}…`;
+      try { const r = await fetch('/api/analyze/' + todo[i].id); await r.text(); } catch { toast('Server lokal tidak merespons.'); break; }
+      play('tick', i / 10);
+    }
+    busy = false;
+    if (alive()) { btn.textContent = 'Analisis 10 terbaru'; play('fanfare'); toast(todo.length ? `${todo.length} game selesai. Lihat halaman Pola.` : 'Semua game di daftar ini sudah dianalisis.'); await load(); }
+  };
+  await load();
+}
