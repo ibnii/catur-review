@@ -2,6 +2,7 @@
 import { Chess } from 'chess.js';
 import { WRONG, aimFen, buildReview, parseGame, passTurn } from './classify.js';
 import { keyPlies } from './coach.js';
+import { studentOf } from './voice.js';
 
 /** Naikkan bila tahap ini berubah: analisis lama dilengkapi saat gamenya dibuka. */
 export const DEEP_VERSION = 2;
@@ -15,7 +16,7 @@ export async function deepen(game, evals, analyse, { nodes, from = 0, step = () 
   const track = async (i, job) => { total++; await job(); step(++finished, total, i); };
   // Skor baru bisa memunculkan momen penting lain di sebelahnya, jadi daftar momen disusun ulang sampai tenang.
   for (let round = 0; round < 3 && !from; round++) {
-    const keys = keyPlies(buildReview(game.pgn, out, game.tc).rows, game.color);
+    const keys = keyPlies(buildReview(game.pgn, out, game.tc).rows, studentOf(game));
     const deep = [...new Set(keys.flatMap((p) => [p - 1, p]))].filter((i) => !done.has(i) && !out[i].over);
     const idle = keys.map((p) => p - 1).filter((i) => !asked.has(i) && !new Chess(fens[i]).inCheck());
     if (!deep.length && !idle.length) break;

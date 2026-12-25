@@ -41,8 +41,8 @@ async function route() {
   const my = ++token;
   leave?.(); leave = null; speak(''); clearFx();
   const [, page = '', id, ply] = location.hash.split('/');
-  const fn = page === 'review' && id ? review : page === 'latihan' ? practice : page === 'pola' ? insights : page === 'main' ? versus : page === 'foto' ? photo : home;
-  $$('a[data-k]', nav).forEach((a) => (a.dataset.k === (page === 'review' ? 'home' : page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const fn = page === 'review' && id ? review : page === 'latihan' ? practice : page === 'pola' ? insights : page === 'main' ? versus : page === 'foto' ? photo : page === 'pemain' && id ? (v, o) => home(v, { ...o, who: id }) : home;
+  $$('a[data-k]', nav).forEach((a) => (a.dataset.k === (['review', 'pemain'].includes(page) ? 'home' : page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   view.className = 'enter ' + (page || 'home'); view.innerHTML = '<div class="load"><i></i><i></i><i></i></div>';
   scrollTo(0, 0);
   try { const off = await fn(view, { id, ply: +ply || null, sub: ply, alive: () => my === token }); if (my === token) leave = off; else off?.(); }

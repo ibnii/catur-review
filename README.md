@@ -13,11 +13,13 @@ Butuh Node 20+, Stockfish (`brew install stockfish`), dan Claude Code CLI yang s
 
 **Game baru:** tekan Refresh di halaman Game untuk mengambil game dan rating terbaru dari chess.com. Data publik chess.com bisa telat beberapa menit; kalau game yang baru selesai belum muncul, coba lagi sebentar lagi.
 
+**Game orang lain:** tempel link game (live atau daily), link profil, atau username chess.com di kotak *Buka game atau pemain lain* di halaman Game. Link game langsung membuka review; username membuka daftar game pemain itu. Penjelasannya netral dan memakai nama kedua pemain, dan gamenya tidak dihitung di Pola dan Latihan. Kalau kamu salah satu pemainnya, game itu diperlakukan seperti game biasa. Varian seperti Chess960 dan game yang belum selesai tidak bisa dibuka. Link dikenali lewat alamat situs chess.com yang tidak resmi; kalau suatu saat berhenti bekerja, cari gamenya lewat username pemainnya.
+
 **Pola:** satu kesalahan yang paling perlu diperbaiki lengkap dengan contoh di papan, kesalahan lain, dan kapan kamu paling sering salah (bagian game, lama berpikir, sisa waktu). Tombol "Latih kesalahan ini" membuka Latihan yang isinya hanya soal dari pola itu. Kesimpulan baru ditulis kalau datanya cukup dan bedanya jelas.
 
 **Lawan Stockfish:** buka menu Main, geser slider Elo (1320–3190, batas dari Stockfish sendiri), pilih warna, lalu main. Game tersimpan di `data/vs/`, bisa dilanjutkan kapan saja, dan bisa direview setelah selesai. Kesalahannya masuk Latihan setelah direview, tetapi tidak dihitung di Pola. Skala Elo Stockfish tidak sama persis dengan rating chess.com.
 
-**Latihan:** pilih materi dulu. *Berdasarkan game saya* memakai kesalahan dari game yang sudah dianalisis. *Opening*, *Mid game*, dan *Endgame* mengambil partai blitz dan rapid acak pemain papan peringkat Chess.com, lalu Stockfish mencari langkah yang mereka lewatkan. Soalnya disimpan di `data/top.json` dan progresnya di `data/progress-top.json`.
+**Latihan:** pilih materi dulu. *Berdasarkan game saya* memakai kesalahan dari game yang sudah dianalisis. *Opening*, *Mid game*, dan *Endgame* mengambil partai blitz dan rapid acak pemain papan peringkat Chess.com, lalu Stockfish mencari langkah yang mereka lewatkan. Nama tiap pemain ada di sisi papannya sendiri. Soalnya disimpan di `data/top.json` dan progresnya di `data/progress-top.json`.
 
 Yang muncul selalu soal baru. Kalau persediaannya menipis, soal berikutnya dicari sendiri: dari partai pemain top lain, atau dengan menganalisis game Chess.com-mu yang belum pernah diperiksa, mulai dari yang terbaru (tanpa kuota Claude; game itu ikut dihitung di Pola). Soal yang meleset, dilewati, atau sudah waktunya diulang ada di *Ulangi soal lama* di bawah pilihan materi.
 

@@ -14,6 +14,8 @@ const TIPS = [
   'Kalau sedang unggul material, tukar perwira. Kalau tertinggal, simpan perwiramu.',
   'Menurutmu siapa yang lebih banyak salah, kamu atau lawanmu?',
 ];
+/** Untuk game orang lain: pembaca menonton, bukan bermain. */
+const GUEST_TIPS = [TIPS[3], 'Coba tebak akurasi kedua pemain. Sebentar lagi ketahuan!', 'Menurutmu siapa yang lebih banyak salah di game ini?', 'Sambil menonton, tebak dulu langkah berikutnya sebelum muncul di papan.'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export function waiting(view, id, alive) {
@@ -24,11 +26,13 @@ export function waiting(view, id, alive) {
   board.show(START, { effects: false, sound: false }); board.evalBar(0.5, '0.0');
   owl.say({ title: 'Sebentar ya', text: 'Aku putar ulang gamemu bersama Stockfish. Batang naik kalau Putih unggul. Merah berarti kamu terpeleset, hijau berarti lawanmu.', mood: 'think' }); spoke = Date.now() + 1500;
 
+  const guest = () => game?.src === 'lain';
   const moveName = (ply) => `${Math.ceil(ply / 2)}${ply % 2 ? '.' : '…'} ${moves[ply - 1].san}`;
   function say(title, text, mood) { spoke = Date.now(); owl.say({ title: `<strong>${title}</strong>`, text, mood }); }
   function begin(e) {
     ({ game, moves } = e);
     if (game.color === 'b') board.flip();
+    if (guest()) { owl.say({ title: 'Sebentar ya', text: `Aku putar ulang game ${game.me.name} lawan ${game.foe.name} bersama Stockfish. Batang naik kalau Putih unggul. Merah berarti salah satu pemain terpeleset.`, mood: 'think' }); spoke = Date.now() + 1500; }
     eq.innerHTML = Array.from({ length: e.total }, (_, i) => `<i style="--i:${i}"></i>`).join('');
     draw(0);
   }
@@ -43,17 +47,18 @@ export function waiting(view, id, alive) {
   }
   /** Komentar hanya dari angka yang sudah dihitung; labelnya baru pasti setelah analisis selesai. */
   function react(ply) {
-    const t = turning(pos[ply - 1].win, pos[ply].win, ply % 2 ? 'w' : 'b', game.color);
+    const t = turning(pos[ply - 1].win, pos[ply].win, ply % 2 ? 'w' : 'b', guest() ? (ply % 2 ? 'w' : 'b') : game.color);
     if (!t) return;
     eq.children[ply].classList.add(t === 'slip' ? 'bad' : 'good');
     if (Date.now() - spoke < 2600) return;
     const san = esc(moveName(ply));
+    if (guest()) { const who = (ply % 2 ? game.me : game.foe).name; return say(san, pick([`${who} terpeleset di sini. Kamu lihat kenapa?`, `Grafiknya berbalik setelah langkah ${who} ini. Nanti kita bedah.`, `Ada yang lepas dari ${who} di sini. Kucatat dulu.`]), 'worry'); }
     if (t === 'slip') say(san, pick(['Aduh, grafiknya bergeser ke arah lawan. Nanti kita bedah kenapa.', 'Hmm, di sini posisimu goyah. Kucatat dulu.', 'Oh! Ada yang terlepas di sini. Kamu sadar waktu itu?']), 'worry');
     else say(san, pick(['Lawanmu terpeleset! Kamu lihat peluangnya waktu itu?', 'Wah, langkah lawan ini menguntungkanmu.', 'Nah, pintunya terbuka buatmu di sini.']), 'happy');
   }
   function tip() {
     if (Date.now() - spoke < 6500) return;
-    if (!tips.length) tips = [...TIPS].sort(() => Math.random() - 0.5);
+    if (!tips.length) tips = [...(guest() ? GUEST_TIPS : TIPS)].sort(() => Math.random() - 0.5);
     say('Sambil menunggu', tips.pop(), 'think');
   }
   // Pemutaran mengejar hitungan: makin jauh tertinggal, makin cepat. Setelah habis, papan menyorot momen yang sedang diperiksa lebih dalam.

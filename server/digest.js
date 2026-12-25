@@ -28,8 +28,9 @@ export function digest({ game, review }) {
     add(phases[r.phase]);
     if (r.spent !== null) { add(speed[r.spent < 3 ? 'fast' : r.spent < 15 ? 'mid' : 'slow']); add(clock[r.clock < base * 0.15 ? 'low' : 'normal']); }
   }
-  return { id: game.id, src: game.src, end: game.end, type: game.type, result: game.result, opening: (review.opening?.name || game.opening || 'Lainnya').split(':')[0], accuracy, counts, phases, speed, clock, wrong };
+  return { id: game.id, src: game.src, end: game.end, type: game.type, result: game.result, opening: (review.opening?.name || game.opening || 'Lainnya').split(':')[0], accuracy, counts, sides: { w: pick(review.white), b: pick(review.black) }, phases, speed, clock, wrong };
 }
+const pick = ({ accuracy, counts }) => ({ accuracy, counts });
 
 export class Digests {
   /** `build(id)` menyusun ringkasan dari analisis yang tersimpan, atau null kalau tidak terbaca. */

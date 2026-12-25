@@ -2,6 +2,7 @@
 import { Chess } from 'chess.js';
 import { VALUE, WRONG, hangingPieces, materialSwing, see, sanLine, winWhite } from './classify.js';
 import { NAME, aims, changes, patterns, perpetual, pinned, reach, threat, verdict } from './ground.js';
+import { SIDE, isGuest } from './voice.js';
 
 /** Sasaran bernilai yang diserang sekaligus oleh buah yang baru mendarat di `sq`. */
 function forkTargets(fen, sq) {
@@ -94,11 +95,11 @@ function improves({ m, a, b, list: all }) {
 const lanes = ({ a, b, list: all }) => all.filter((p) => p.own && 'brq'.includes(p.type)).map((p) => [p, reach(a, p.square), reach(b, p.square)]);
 
 /** Sebab posisi memburuk tanpa kehilangan material: [kalimat, pelajaran]. Null kalau tidak ada yang bisa dibuktikan. */
-function strain(r, f) {
+function strain(r, f, foe) {
   const own = (c) => (c?.list ?? []).filter((p) => p.type !== 'k').sort((x, y) => VALUE[y.type] - VALUE[x.type]);
   // Langkah yang menskak menunda penangkapan, tapi buahnya tetap tanpa penjaga.
-  const now = new Chess(r.fen), after = hangingPieces(r.fen, r.color), foe = r.color === 'w' ? 'b' : 'w';
-  const still = hangingPieces(r.fenBefore, r.color).find(({ square: q }) => now.get(q)?.color === r.color && (after.some((h) => h.square === q) || (now.attackers(q, foe).length && !now.attackers(q, r.color).length)));
+  const now = new Chess(r.fen), after = hangingPieces(r.fen, r.color), theirs = r.color === 'w' ? 'b' : 'w';
+  const still = hangingPieces(r.fenBefore, r.color).find(({ square: q }) => now.get(q)?.color === r.color && (after.some((h) => h.square === q) || (now.attackers(q, theirs).length && !now.attackers(q, r.color).length)));
   if (still) return [`${cap(at(now, still.square))} sedang terancam, dan ${r.san} tidak mengurusnya.`, TIP.loose];
   const { played: did, reply } = f, trade = (a, b) => (a === b ? '' : ` dengan ${NAME[b]}`);
   if (reply?.captured && reply.to === did.to && r.recapOn !== did.to) {
@@ -106,7 +107,7 @@ function strain(r, f) {
       const line = [r.san, ...r.reply.san], end = line.findIndex((x) => !x.includes('x'));
       return [`${did.san} memulai rentetan tangkapan: ${line.slice(0, end < 0 ? line.length : end).join(' ')}.${f.netAfterReply ? '' : ' Hitungan materialnya impas.'}`, ''];
     }
-    if (did.captured) return [`${did.san} menukar ${NAME[did.piece]}${trade(did.piece, did.captured)}: lawan memakan balik lewat ${reply.san}.`, ''];
+    if (did.captured) return [`${did.san} menukar ${NAME[did.piece]}${trade(did.piece, did.captured)}: ${foe} memakan balik lewat ${reply.san}.`, ''];
     if (r.reply.pv[1]?.slice(2, 4) === did.to) return [`${did.san} membiarkan ${NAME[did.piece]} itu ditukar${trade(did.piece, reply.piece)}: ${r.reply.san.slice(0, 2).join(' ')}.`, ''];
   }
   const played = changes(r.fenBefore, r.uci), next = r.reply.pv[0] ? changes(r.fen, r.reply.pv[0]) : null;
@@ -133,9 +134,9 @@ const TIP = {
 const PIECE = Object.values(NAME).join('|');
 /** Pola taktik yang tercipta karena langkah `u`, tanpa notasinya: "memaku kudamu di c6 ke rajamu di e8". Kosong kalau tidak ada.
  *  Pion yang terpaku jarang jadi inti masalah, jadi dilewati supaya tidak menutupi sebab yang lebih penting. */
-function tactic(fen, u, student) {
+function tactic(fen, u, student, neutral) {
   const first = (u ? patterns(fen, u, student) : []).find((x) => !x.includes(' memaku pion'));
-  return first ? first.slice(first.indexOf(' ') + 1).replace(new RegExp(`(${PIECE}) ([a-h][1-8]) (murid|lawan)`, 'g'), (_, name, sq, who) => `${name}${who === 'murid' ? 'mu' : ' lawan'} di ${sq}`) : '';
+  return first ? first.slice(first.indexOf(' ') + 1).replace(new RegExp(`(${PIECE}) ([a-h][1-8]) (murid|lawan)`, 'g'), (_, name, sq, who) => `${name}${neutral ? ` ${SIDE[(who === 'murid') === (student === 'w') ? 'w' : 'b']}` : who === 'murid' ? 'mu' : ' lawan'} di ${sq}`) : '';
 }
 /** Buah yang sedang menskak pihak yang jalan, mis. "gajah di b4". Kosong kalau tidak diskak. */
 function checkedBy(fen) {
@@ -241,7 +242,8 @@ function ideaOf(f, r) {
   return `${m.san} ${does || (r.isBest ? 'pilihan utama Stockfish di sini' : 'lebih kuat')}${next ? `, dengan lanjutan ${next}` : ''}.`;
 }
 
-/** Penjelasan tanpa AI: sebab, akibat, lalu kenapa langkah terbaik lebih baik. Tiap kalimat berasal dari hitungan papan atau varian Stockfish. */
+/** Penjelasan tanpa AI: sebab, akibat, lalu kenapa langkah terbaik lebih baik. Tiap kalimat berasal dari hitungan papan atau varian Stockfish.
+ *  `mine`: true = langkah murid, false = langkah lawannya, null = game orang lain, jadi pemainnya disebut Putih dan Hitam. */
 export function fallback(r, mine) {
   const { text, lesson } = study(r, mine);
   return { text, lesson };
@@ -250,15 +252,15 @@ export function fallback(r, mine) {
 function study(r, mine) {
   if (r.over === 'mate') return { text: `${r.san}, skakmat! Permainan selesai.`, lesson: '' };
   if (r.label === 'book') return { text: `${r.san} masih langkah teori. Langkah ini sudah dikenal dan sering dimainkan di opening ini.`, lesson: '' };
-  const student = mine === (r.color === 'w') ? 'w' : 'b', sign = r.color === 'w' ? 1 : -1;
-  const f = { ...facts(r), idea: r.isBest || WRONG.includes(r.label) ? tactic(r.fenBefore, r.best.pv?.[0], student) : '', hit: WRONG.includes(r.label) ? tactic(r.fen, r.reply.pv[0], student) : '' };
+  const neutral = mine === null, [us, them] = r.color === 'w' ? ['w', 'b'] : ['b', 'w'], student = neutral || mine ? us : them, sign = r.color === 'w' ? 1 : -1;
+  const f = { ...facts(r), idea: r.isBest || WRONG.includes(r.label) ? tactic(r.fenBefore, r.best.pv?.[0], student, neutral) : '', hit: WRONG.includes(r.label) ? tactic(r.fen, r.reply.pv[0], student, neutral) : '' };
   if (r.isBest && r.best.mate * sign > 0) f.mateFound = Math.abs(r.best.mate);
-  const who = mine ? 'kamu' : 'lawanmu', Who = cap(who), checker = checkedBy(r.fenBefore);
-  const said = judge(r, f, { mine, who, Who, pos: mine ? 'posisimu' : 'posisi lawanmu', foe: mine ? 'lawan' : 'kamu', line: r.reply.san.slice(0, 5).join(' ') });
+  const who = neutral ? SIDE[us] : mine ? 'kamu' : 'lawanmu', Who = cap(who), checker = checkedBy(r.fenBefore);
+  const said = judge(r, f, { mine: neutral || mine, who, Who, pos: neutral ? `posisi ${who}` : mine ? 'posisimu' : 'posisi lawanmu', foe: neutral ? SIDE[them] : mine ? 'lawan' : 'kamu', other: neutral ? SIDE[them] : 'lawan', line: r.reply.san.slice(0, 5).join(' ') });
   return checker ? { ...said, text: `${Who} sedang diskak ${checker}. ${said.text}` } : said;
 }
 
-function judge(r, f, { mine, who, Who, pos, foe, line }) {
+function judge(r, f, { mine, who, Who, pos, foe, other, line }) {
   switch (r.label) {
     case 'forced': return { text: `${r.san} adalah satu-satunya langkah legal di posisi ini.`, lesson: '' };
     case 'brilliant': {
@@ -295,7 +297,7 @@ function judge(r, f, { mine, who, Who, pos, foe, line }) {
   else if (f.hits.length) why = `Setelah ${r.san}, ${foe} punya ${f.reply.san} yang langsung menyerang ${list(f.hits)}.`, tip = f.reply.piece === 'p' ? TIP.chase : '';
   else {
     const [was, now] = [verdict(r.winBefore), verdict(r.winAfter)];
-    const cause = strain(r, f), shift = was === now ? '' : ` ${cap(pos)} berubah dari ${was} jadi ${now}.`, reply = r.reply.san[0] ?? 'lawan';
+    const cause = strain(r, f, other), shift = was === now ? '' : ` ${cap(pos)} berubah dari ${was} jadi ${now}.`, reply = r.reply.san[0] ?? other;
     if (cause) { why = cause[0] + shift; tip = cause[1]; }
     else why = `${r.san} tidak kehilangan material. ${shift ? `${shift.trim().slice(0, -1)} setelah ${line || 'balasan terbaik'}.` : `${cap(pos)} masih ${now}, ${r.winAfter <= 0.44 ? `dan balasan ${reply} makin` : `tapi balasan ${reply} sedikit`} memperburuknya.`}`;
   }
@@ -313,16 +315,38 @@ const ENDED = {
   loss: { 'waktu habis': 'karena waktumu habis', ditinggalkan: 'karena kamu meninggalkan game' },
   draw: { 'sepakat remis': 'lewat kesepakatan' },
 };
-/** Ringkasan game tanpa AI: pola kesalahan murid yang berulang, titik terbesarnya, dan satu hal untuk dilatih. */
-export function recap(review, { color, result, reason }) {
-  const head = `${{ win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[result]}${reason ? ` ${ENDED[result][reason] ?? `karena ${reason}`}` : ''}.`;
-  const wrong = review.rows.filter((r) => r.color === color && WRONG.includes(r.label));
-  if (!wrong.length) return `${head} Kamu bermain bersih tanpa kesalahan berarti!`;
+const costliest = (list) => list.reduce((a, b) => (b.loss > a.loss ? b : a));
+/** Pola yang paling sering berulang di antara kesalahan `wrong`, beserta langkahnya. */
+function habitOf(wrong) {
   const groups = {}, cost = (list) => list.reduce((s, r) => s + r.loss, 0);
   for (const r of wrong) (groups[facts(r).motif] ??= []).push(r);
   delete groups.positional;
   const [habit, same = []] = Object.entries(groups).sort(([, a], [, b]) => b.length - a.length || cost(b) - cost(a))[0] ?? [];
-  const worst = wrong.reduce((a, b) => (b.loss > a.loss ? b : a)), { why, lesson } = study(worst, true), repeats = same.length > 1;
+  return { habit, same };
+}
+/** Ringkasan game orang lain: hasil, kesalahan kedua pemain, titik terbesarnya, dan satu hal yang bisa dipelajari. `result` dari sudut pandang Putih. */
+function recapBoth(review, { result, reason }) {
+  const [won, lost] = result === 'loss' ? [SIDE.b, SIDE.w] : [SIDE.w, SIDE.b], how = result === 'draw' ? ENDED.draw[reason] : ENDED.win[reason]?.replace('lawan', lost);
+  const head = `${result === 'draw' ? 'Hasilnya remis' : `${won} menang`}${reason ? ` ${how ?? `karena ${reason}`}` : ''}.`;
+  const wrong = review.rows.filter((r) => WRONG.includes(r.label));
+  if (!wrong.length) return `${head} Kedua pemain bermain bersih tanpa kesalahan berarti!`;
+  const sides = ['w', 'b'].map((c) => ({ c, list: wrong.filter((r) => r.color === c) })).sort((a, b) => b.list.length - a.list.length);
+  const told = sides.map(({ c, list: own }) => {
+    if (!own.length) return `${SIDE[c]} bermain bersih.`;
+    const { habit, same } = habitOf(own);
+    return `${SIDE[c]} membuat ${own.length} kesalahan${same.length > 1 ? `, dan ${same.length} di antaranya polanya sama: ${lower(MOTIF[habit][0]).replace('kamu', SIDE[c])} (${same.length > 4 ? 'antara lain ' : ''}${list(same.slice(0, 4).map(spot))})` : ''}.`;
+  });
+  const worst = costliest(wrong), { why, lesson } = study(worst, null);
+  return `${head} ${told.join(' ')} Titik terbesarnya ${spot(worst)} dari ${SIDE[worst.color]}. ${why}${lesson ? ` Yang bisa dipelajari: ${lower(lesson)}` : ''}`;
+}
+/** Ringkasan game tanpa AI: pola kesalahan murid yang berulang, titik terbesarnya, dan satu hal untuk dilatih. */
+export function recap(review, game) {
+  if (isGuest(game)) return recapBoth(review, game);
+  const { color, result, reason } = game;
+  const head = `${{ win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[result]}${reason ? ` ${ENDED[result][reason] ?? `karena ${reason}`}` : ''}.`;
+  const wrong = review.rows.filter((r) => r.color === color && WRONG.includes(r.label));
+  if (!wrong.length) return `${head} Kamu bermain bersih tanpa kesalahan berarti!`;
+  const { habit, same } = habitOf(wrong), worst = costliest(wrong), { why, lesson } = study(worst, true), repeats = same.length > 1;
   const count = repeats ? `${same.length} dari ${wrong.length} kesalahanmu polanya sama: ${lower(MOTIF[habit][0])} (${same.length > 4 ? 'antara lain ' : ''}${list(same.slice(0, 4).map(spot))}).` : `Ada ${wrong.length} langkahmu yang perlu dibahas.`;
   const train = repeats ? MOTIF[habit][1] : lesson;
   return `${head} ${count} Titik terbesarnya ${spot(worst)}. ${why}${train ? ` Latih satu hal ini: ${lower(train)}` : ''}`;

@@ -1,6 +1,7 @@
 // Pelatih Claude: menulis dan memeriksa penjelasan langkah.
 import { askClaude, slot, CoachError } from './claude.js';
 import { ground, audit, auditSummary } from './ground.js';
+import { SIDE, neutral } from './voice.js';
 
 const MODEL = process.env.COACH_MODEL || 'opus';
 const EFFORT = process.env.COACH_EFFORT || 'medium';
@@ -37,6 +38,19 @@ Balas HANYA JSON valid: {"moves":{"<ply>":{"text":"...","lesson":"...","salah":"
 const SUMMARY = `Kamu pelatih catur yang hangat dan lugas. Dari penjelasan yang sudah diperiksa ini, tulis inti pelajaran game dalam 2-3 kalimat pendek bahasa Indonesia santai, murid = "kamu".
 Sebut pola kesalahan murid yang benar-benar berulang atau paling mahal, dengan contoh langkahnya, lalu satu hal untuk dilatih. Jangan menambah klaim catur baru. Balas HANYA JSON valid: {"summary":"..."}`;
 
+/** Prompt untuk game orang lain: tidak ada murid yang bermain, jadi kedua pemain disebut Putih dan Hitam. */
+const BOTH = (() => {
+  const call = 'Sebut kedua pemain "Putih" dan "Hitam", selalu berhuruf besar, juga di belakang nama buah ("kuda Putih di f3"). Jangan menyapa pemain dengan "kamu".', rules = neutral(RULES);
+  const swap = (text, pairs) => pairs.reduce((s, [a, b]) => { if (!s.includes(a)) throw new Error(`Prompt pelatih berubah: "${a}" tidak ada`); return s.replace(a, () => b); }, text);
+  return {
+    system: swap(SYSTEM, [[RULES, rules], ['ingin cepat naik Elo.', 'sedang belajar dari game orang lain.'], ['Murid = "kamu", lawannya = "lawan".', call],
+      ['Kalau pelakunya lawan, tulis apa yang bisa murid manfaatkan.', 'Tulis untuk pembaca, tanpa menyebut Putih atau Hitam.']]),
+    review: swap(REVIEW, [[RULES, rules], ['murid = "kamu")', 'pemain = "Putih" dan "Hitam")']]),
+    summary: swap(SUMMARY, [['murid = "kamu".', 'untuk pembaca yang tidak ikut bermain. ' + call], ['Sebut pola kesalahan murid yang benar-benar berulang atau paling mahal', 'Sebut kesalahan yang paling menentukan atau berulang dari pemain mana pun']]),
+  };
+})();
+const OWN = { system: SYSTEM, review: REVIEW, summary: SUMMARY };
+
 const askCoach = (system, prompt) => slot(() => askClaude(system, prompt, { model: MODEL, effort: EFFORT }));
 
 export function parseReply(text) {
@@ -52,16 +66,16 @@ export function parseReply(text) {
   return { summary: typeof j.summary === 'string' && j.summary.trim() ? j.summary : null, moves, salah };
 }
 
-/** Langkah yang layak dijelaskan otomatis: semua momen penting murid, plus kesalahan besar lawan. */
+/** Langkah yang layak dijelaskan otomatis: semua momen penting murid, plus kesalahan besar lawan. Tanpa murid (`color` null), momen penting kedua pemain. */
 export function keyPlies(rows, color, max = 14) {
   const weight = { blunder: 6, miss: 5, mistake: 4, brilliant: 7, great: 3, inaccuracy: 1 };
-  return rows.filter((r) => weight[r.label] && (r.color === color || ['blunder', 'brilliant'].includes(r.label)))
+  return rows.filter((r) => weight[r.label] && (!color || r.color === color || ['blunder', 'brilliant'].includes(r.label)))
     .sort((a, b) => (weight[b.label] + b.loss * 4 + (b.color === color ? 2 : 0)) - (weight[a.label] + a.loss * 4 + (a.color === color ? 2 : 0)))
     .slice(0, max).map((r) => r.ply).sort((a, b) => a - b);
 }
 
 const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
-const hard = (m, g) => [...audit(m.text, g), ...audit(m.lesson, { ...g, mated: true })];
+const hard = (m, g) => [...(g.neutral && /\b(?:kamu|murid)\b/i.test(m.text) ? ['menyapa pemain dengan "kamu" atau "murid": sebut "Putih" atau "Hitam"'] : []), ...audit(m.text, g), ...audit(m.lesson, { ...g, mated: true })];
 
 /** Bertanya ke Claude dengan satu jatah ulang untuk seluruh kelompok, bukan per panggilan, supaya kuota terjaga. */
 function asker(ask) {
@@ -79,16 +93,16 @@ function asker(ask) {
 
 /** Tulis, periksa dengan program, periksa dengan Claude kedua. Langkah yang tidak ada di `moves` maupun `rejected` berarti belum terjawab.
  *  rejected: terbukti salah setelah selesai diperiksa (pemanggil memakai teks dari fakta engine). salah: klaim yang diperbaiki pemeriksa. */
-async function explainGroup(head, items, ask) {
+async function explainGroup(head, items, ask, prompts) {
   const out = { moves: {}, rejected: {}, salah: {}, error: null }, tell = asker(ask);
   let todo = [];
   try {
-    const draft = (await tell(SYSTEM, `${head}\nJelaskan ${items.length} langkah ini.\nDATA:\n${JSON.stringify(items.map((x) => x.g.data))}`)).moves;
+    const draft = (await tell(prompts.system, `${head}\nJelaskan ${items.length} langkah ini.\nDATA:\n${JSON.stringify(items.map((x) => x.g.data))}`)).moves;
     todo = items.filter((x) => draft[x.ply]).map((x) => ({ ...x, draft: draft[x.ply], now: draft[x.ply], checked: false }));
     for (let round = 0; round < 2 && todo.length; round++) {
       for (const x of todo) x.checked = false;
       const drafts = Object.fromEntries(todo.map((x) => [x.ply, { text: x.now.text, lesson: x.now.lesson, peringatan: hard(x.now, x.g) }]));
-      const fixed = await tell(REVIEW, `${head}\nDATA:\n${JSON.stringify(todo.map((x) => x.g.data))}\nDRAF:\n${JSON.stringify(drafts)}`);
+      const fixed = await tell(prompts.review, `${head}\nDATA:\n${JSON.stringify(todo.map((x) => x.g.data))}\nDRAF:\n${JSON.stringify(drafts)}`);
       for (const x of todo) {
         if (fixed.salah[x.ply]) out.salah[x.ply] = [...new Set([...(out.salah[x.ply] ?? []), fixed.salah[x.ply]])];
         if (!fixed.moves[x.ply]) continue;
@@ -109,8 +123,8 @@ async function explainGroup(head, items, ask) {
 /** Inti pelajaran game dari penjelasan yang sudah lolos. Ringkasan yang menyebut langkah karangan dianggap gagal. */
 function summarize(head, review, color, moves, ask) {
   const told = Object.keys(moves).map((p) => ({ r: review.rows[p - 1], text: moves[p].text }));
-  const data = told.map(({ r, text }) => ({ langkah: `${Math.ceil(r.ply / 2)}${r.color === 'w' ? '.' : '...'} ${r.san}`, pelaku: r.color === color ? 'murid' : 'lawan', label: r.label, penjelasan: text }));
-  return asker(ask)(SUMMARY, `${head}\n${JSON.stringify(data)}`, (reply) => {
+  const data = told.map(({ r, text }) => ({ langkah: `${Math.ceil(r.ply / 2)}${r.color === 'w' ? '.' : '...'} ${r.san}`, pelaku: !color ? SIDE[r.color] : r.color === color ? 'murid' : 'lawan', label: r.label, penjelasan: text }));
+  return asker(ask)((color ? OWN : BOTH).summary, `${head}\n${JSON.stringify(data)}`, (reply) => {
     const { summary } = parseReply(reply);
     if (!summary) throw new CoachError('bad', 'Jawaban Claude tidak terbaca.');
     if (auditSummary(summary, told.map((x) => x.r), told.map((x) => x.text), review.rows).length) throw new CoachError('bad', 'Ringkasan Claude menyebut langkah yang tidak ada di game ini.');
@@ -119,14 +133,15 @@ function summarize(head, review, color, moves, ask) {
 }
 
 /** Menjelaskan `plies`, lalu meringkas game. Kegagalan tidak dilempar: yang berhasil selalu dikembalikan.
+ *  `color` = warna murid, atau null untuk game orang lain; `result` dari sudut pandang murid, atau Putih.
  *  known: penjelasan tersimpan yang ikut diringkas. final: percobaan terakhir, jadi ringkas saja yang ada.
  *  left: belum terjawab, layak ditanyakan lagi. done: tidak ada yang perlu ditanyakan lagi. spent: ada kuota yang terpakai. */
 export async function explainMoves(review, color, plies, result, { summary = true, ask = askCoach, known = {}, final = false } = {}) {
   const items = plies.map((ply) => ({ ply, g: ground(review.rows[ply - 1], color) }));
-  const head = `Hasil game: murid ${result}. Opening: ${review.opening?.name ?? 'tidak dikenal'}. Murid main ${color === 'w' ? 'putih' : 'hitam'}.`;
+  const head = `Hasil game: ${color ? 'murid' : SIDE.w} ${result}. Opening: ${review.opening?.name ?? 'tidak dikenal'}.${color ? ` Murid main ${color === 'w' ? 'putih' : 'hitam'}.` : ''}`;
   let spent = false;
   const tell = async (...a) => { try { const r = await ask(...a); spent = true; return r; } catch (e) { spent ||= !e.free; throw e; } };
-  const groups = await Promise.all(chunk(items, 5).map((c) => explainGroup(head, c, tell)));
+  const groups = await Promise.all(chunk(items, 5).map((c) => explainGroup(head, c, tell, color ? OWN : BOTH)));
   const [moves, rejected, salah] = ['moves', 'rejected', 'salah'].map((k) => Object.assign({}, ...groups.map((g) => g[k])));
   const left = plies.filter((p) => !moves[p] && !rejected[p]), told = { ...known, ...moves };
   let error = groups.find((g) => g.error)?.error ?? null, text = null;

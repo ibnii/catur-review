@@ -27,6 +27,8 @@ export default async function review(view, { id, ply, alive }) {
 function mount(view, data, startPly, alive) {
   const { game, review } = data, rows = review.rows, me = game.color, foe = me === 'w' ? 'b' : 'w';
   const S = { w: review.white, b: review.black };
+  // Game orang lain: tidak ada "kamu", jadi kedua pemain disebut namanya dan momen keduanya sama pentingnya.
+  const guest = game.src === 'lain', nameOf = (c) => (c === me ? game.me : game.foe).name;
   let cur = 0, auto = null, mode = 'game', busy = 0, asking = false;
   // at = posisi yang sedang dilihat, di game maupun di variasi. cur = nomor langkah game tempat posisi itu berada atau bercabang.
   const tree = makeTree(review.startFen, rows);
@@ -64,16 +66,16 @@ function mount(view, data, startPly, alive) {
     const mine = S[me], theirs = S[foe];
     const ring = (s, who) => `<div class="ringstat"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle class="v" cx="40" cy="40" r="34" pathLength="100" style="--v:${s.accuracy ?? 0}"/></svg><b data-n="${s.accuracy ?? 0}">0</b><span>${esc(who)}</span></div>`;
     const phase = Object.entries(PHASE).filter(([k]) => mine.phases[k] !== null || theirs.phases[k] !== null);
-    body.innerHTML = `<div class="sum"><div class="rings">${ring(mine, 'Kamu')}<div class="vs"><small>Akurasi</small>${esc(review.opening?.name ?? game.opening)}</div>${ring(theirs, game.foe.name)}</div>
+    body.innerHTML = `<div class="sum"><div class="rings">${ring(mine, guest ? nameOf(me) : 'Kamu')}<div class="vs"><small>Akurasi</small>${esc(review.opening?.name ?? game.opening)}</div>${ring(theirs, game.foe.name)}</div>
     <table class="tally"><tbody>${ORDER.filter((l) => l !== 'forced' || mine.counts[l] || theirs.counts[l]).map((l, i) => `<tr style="--i:${i}"><td><button data-l="${l}" data-c="${me}" ${mine.counts[l] ? '' : 'disabled'} style="color:${LABELS[l].color}">${mine.counts[l] ?? 0}</button></td><th>${icon(l, 24)}<span>${LABELS[l].name}</span></th><td><button data-l="${l}" data-c="${foe}" ${theirs.counts[l] ? '' : 'disabled'} style="color:${LABELS[l].color}">${theirs.counts[l] ?? 0}</button></td></tr>`).join('')}
     ${phase.map(([k, n]) => `<tr class="ph"><td>${mine.phases[k] ?? '–'}</td><th>${n}</th><td>${theirs.phases[k] ?? '–'}</td></tr>`).join('')}</tbody></table>
     <button class="btn wide" id="start">Mulai review</button></div>`;
     $$('[data-n]', body).forEach((e) => countUp(e, +e.dataset.n));
     $('#start', body).onclick = () => { startWalk(); go(1); };
     $$('.tally button', body).forEach((b) => (b.onclick = () => { const r = rows.find((x) => x.label === b.dataset.l && x.color === b.dataset.c); startWalk(); go(r.ply); }));
-    const res = { win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[game.result];
-    owl.say({ title: `<strong>${res}</strong>`, by: data.summary ? 'claude' : null, mood: game.result === 'win' ? 'best' : game.result === 'loss' ? 'worry' : 'calm', text: data.summary ?? data.brief ?? `${res}.` }).then(() => coachChip());
-    if (game.result === 'win') setTimeout(() => alive() && mode === 'summary' && confetti(), 500);
+    const res = guest && game.result !== 'draw' ? `${esc(nameOf(game.result === 'win' ? me : foe))} menang` : { win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[game.result];
+    owl.say({ title: `<strong>${res}</strong>`, by: data.summary ? 'claude' : null, mood: guest ? 'calm' : game.result === 'win' ? 'best' : game.result === 'loss' ? 'worry' : 'calm', text: data.summary ?? data.brief ?? `${res}.` }).then(() => coachChip());
+    if (game.result === 'win' && !guest) setTimeout(() => alive() && mode === 'summary' && confetti(), 500);
   }
   function coachChip() {
     if (!alive()) return;
@@ -130,7 +132,7 @@ function mount(view, data, startPly, alive) {
     const r = n.move; actions(r);
     if (!r) return owl.say({ title: 'Posisi awal', text: 'Tekan panah kanan untuk mulai, atau spasi untuk memutar otomatis.' });
     explain();
-    if (r.san.includes('#') && r.color === me && forward) confetti();
+    if (r.san.includes('#') && (guest || r.color === me) && forward) confetti();
   }
   /** Langkah yang dicoba sendiri: dinilai Stockfish sekali, lalu hasilnya disimpan di cabangnya. */
   async function tried(n) {
@@ -172,7 +174,7 @@ function mount(view, data, startPly, alive) {
     const l = $('.lines', body);
     l.innerHTML = r && !r.over ? `<div><small>Terbaik di posisi ini</small>${linkSan(esc(r.best.san.join(' ')), mapOf(r), 'best')}</div>${!r.isBest ? `<div><small>Balasan setelah ${esc(r.san)}</small>${linkSan(esc(r.reply.san.join(' ')), mapOf(r), 'reply')}</div>` : ''}<footer><span>Kedalaman ${r.depth}${r.spent !== null ? ` · dipikir ${r.spent < 10 ? r.spent.toFixed(1) : Math.round(r.spent)} dtk` : ''}</span><button class="linky" data-a="sum">Ringkasan</button></footer>` : '<footer><button class="linky" data-a="sum">Ringkasan</button></footer>';
   }
-  const key = (r) => ['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(r.label) && (r.color === me || r.label === 'blunder' || r.label === 'brilliant');
+  const key = (r) => ['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(r.label) && (guest || r.color === me || r.label === 'blunder' || r.label === 'brilliant');
 
   // Memutar varian engine di papan, langkah demi langkah.
   async function playLine(fen, pv, title, text, last) {
@@ -184,7 +186,7 @@ function mount(view, data, startPly, alive) {
   function retry() {
     const r = rows[cur - 1]; stop(); busy++; mode = 'retry';
     board.show(r.fenBefore, { movable: true, effects: false, arrows: [arrow(r.uci, 'old')] }); board.evalBar(0.5, '?');
-    owl.say({ title: '<strong>Giliranmu lagi</strong>', text: `Di sini ${r.color === me ? 'kamu' : 'lawanmu'} main ${r.san}. Seret buah di papan dan temukan langkah yang lebih kuat.`, mood: 'think' });
+    owl.say({ title: '<strong>Giliranmu lagi</strong>', text: `Di sini ${guest ? nameOf(r.color) : r.color === me ? 'kamu' : 'lawanmu'} main ${r.san}. Seret buah di papan dan temukan langkah yang lebih kuat.`, mood: 'think' });
     $('.actions', body).innerHTML = '<button class="btn ghost" data-a="hint">Beri petunjuk</button><button class="btn ghost" data-a="giveup">Tunjukkan jawabannya</button>'; $('.lines', body).innerHTML = '';
   }
   async function onMove(u) {
@@ -220,7 +222,7 @@ function mount(view, data, startPly, alive) {
     key: () => { stop(); startWalk(); const r = rows.find((x) => x.ply > cur && key(x)); r ? go(r.ply) : toast('Tidak ada momen penting lagi.'); },
     claude: () => { askCoach(); coachChip(); },
     retry, sum: () => summary(), best: () => { const r = rows[cur - 1]; playLine(r.fenBefore, r.best.pv, `Ide ${esc(r.best.san[0])}`, `Seharusnya ${r.best.san.slice(0, 6).join(' ')}.`); },
-    punish: () => { const r = rows[cur - 1]; playLine(r.fen, r.reply.pv, `Setelah ${esc(r.san)}`, `Lawan membalas ${r.reply.san.slice(0, 6).join(' ')}.`, r); },
+    punish: () => { const r = rows[cur - 1]; playLine(r.fen, r.reply.pv, `Setelah ${esc(r.san)}`, `${guest ? nameOf(r.color === 'w' ? 'b' : 'w') : 'Lawan'} membalas ${r.reply.san.slice(0, 6).join(' ')}.`, r); },
     hint: () => { const r = rows[cur - 1]; board.shapes([{ orig: r.best.uci.slice(0, 2), brush: 'green' }]); play('click'); },
     giveup: () => ACT.best(),
     ask: async (b) => { const p = cur; b.disabled = true; b.textContent = 'Claude sedang berpikir…'; try { merge(await api('coach/' + game.id, { plies: [p] })); if (alive() && cur === p && mode === 'game') { explain(); actions(rows[p - 1]); } } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Tanya Claude'; } },

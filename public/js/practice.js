@@ -1,7 +1,7 @@
 import { $, esc, api, toast, evalText } from './util.js';
 import { icon, LABELS } from './icons.js';
 import { play } from './sfx.js';
-import { makeBoard, arrow, Chess, sanMap, bindSan } from './board.js';
+import { makeBoard, arrow, avatar, captured, Chess, sanMap, bindSan } from './board.js';
 import { threatLines } from './san.js';
 import { makeOwl } from './owl.js';
 import { confetti } from './fx.js';
@@ -62,20 +62,25 @@ export default async function practice(view, { id: kind, sub, alive }) {
   /** Papan bebas: [posisi soal, jawaban atau langkah yang salah, percobaan...]. Null selama menunggu jawaban. `answered` = jawabannya sudah ada. */
   let trail = null;
   view.innerHTML = `<section class="stage"><div class="player foe"></div><div class="boardhost"></div><div class="player me"></div></section>
-  <aside class="panel"><div class="drillbar"><a class="linky" href="#/${only ? 'pola' : 'latihan'}">${only ? 'Kembali ke Pola' : 'Ganti materi'}</a><b>${top ? top.name : only ? 'Satu pola' : 'Game saya'}${again ? ' (ulangan)' : ''}</b></div><div class="score"><div class="combo"><b>0</b><span>combo</span></div><div><b class="sv">${done}</b><span>terpecahkan</span></div><div><b class="lf">${puzzles.length}</b><span>${again ? 'tersisa' : 'siap'}</span></div></div><div class="coachbox"></div><div class="body"><div class="actions"></div></div></aside>`;
+  <aside class="panel"><div class="drillbar"><a class="linky" href="#/${only ? 'pola' : 'latihan'}">${only ? 'Kembali ke Pola' : 'Ganti materi'}</a><b class="kind"></b></div><div class="score"><div class="combo"><b>0</b><span>combo</span></div><div><b class="sv">${done}</b><span>terpecahkan</span></div><div><b class="lf">${puzzles.length}</b><span>${again ? 'tersisa' : 'siap'}</span></div></div><div class="coachbox"></div><div class="body"><div class="actions"></div></div></aside>`;
   const board = makeBoard($('.boardhost', view), { onMove }), owl = makeOwl($('.coachbox', view)), unbind = bindSan(view, board), act = $('.actions', view);
   const btns = (h) => (act.innerHTML = h);
   const left = () => { $('.lf', view).textContent = Math.max(0, puzzles.length - i); };
   /** Siapkan soal berikutnya di belakang layar. Menganalisis game user lebih lama, jadi dimulai lebih awal. Gagal di sini tidak apa-apa: dicoba lagi saat soalnya habis. */
   const ahead = () => { if (!again && !dry && spare > 0 && puzzles.length - i <= (top ? 2 : 4)) more().then(() => { if (alive()) { left(); ahead(); } }, () => {}); };
-  const source = (p) => (top ? `<span class="src">${esc(p.game.white.name)} (${p.game.white.rating}) lawan ${esc(p.game.black.name)} (${p.game.black.rating}), ${esc(p.game.type)}</span>` : `Dari game ${esc(p.type)} lawan ${esc(p.foe)}`);
   const pro = (p) => (p.color === 'w' ? p.game.white : p.game.black).name;
-  const turn = (c) => { $('.player.me', view).innerHTML = `<span class="disc ${c}"></span><b>Giliran ${c === 'w' ? 'Putih' : 'Hitam'}</b>`; };
+  /** Tiap pemain ditulis di sisi papannya sendiri, seperti di chess.com. Tanda giliran ada di baris pihak yang jalan. */
+  function players(fen) {
+    const p = puzzles[i], turn = fen.split(' ')[1];
+    const who = (c) => (top ? p.game[c === 'w' ? 'white' : 'black'] : { name: c === p.color ? 'Kamu' : p.foe });
+    const row = (c) => `${avatar(c)}<div class="pinfo"><b>${esc(who(c).name)}</b> <small>${who(c).rating ?? ''}</small>${captured(fen, c)}</div>${c === turn ? `<span class="turn">Giliran ${c === 'w' ? 'Putih' : 'Hitam'}</span>` : ''}`;
+    $('.player.me', view).innerHTML = row(board.side); $('.player.foe', view).innerHTML = row(board.side === 'w' ? 'b' : 'w');
+  }
   function load(fresh = true) {
     const p = puzzles[i]; busy++; locked = answered = false; trail = null; if (fresh) { failed = stored = false; spare = TRIES; }
     if (board.side !== p.color) board.flip();
     board.show(p.fen, { movable: true, effects: false, sound: false, arrows: [arrow(p.playedUci, 'old')] }); board.evalBar(0.5, '?');
-    $('.player.foe', view).innerHTML = source(p); turn(p.color);
+    players(p.fen); $('.kind', view).textContent = `${top ? top.name : only ? 'Satu pola' : 'Game saya'}${again ? ' (ulangan)' : ''} · ${top ? p.game.type : p.type}`;
     owl.say({ title: `${icon(p.label, 24)}<strong>${top ? 'Kalahkan pemain top' : 'Perbaiki kesalahanmu'}</strong>`, text: top ? `Di sini ${pro(p)} main ${p.played}. Temukan langkah yang lebih baik!` : `Waktu itu kamu main ${p.played}. Sekarang temukan langkah yang lebih baik!`, mood: 'think' });
     btns('<button class="btn ghost" data-a="hint">Petunjuk</button><button class="btn ghost" data-a="show">Lihat jawaban</button><button class="btn ghost" data-a="skip">Lewati</button>'); left(); ahead();
   }
@@ -94,7 +99,7 @@ export default async function practice(view, { id: kind, sub, alive }) {
   function paint(effects = false) {
     const n = trail.at(-1), p = puzzles[i], c = n.check;
     board.show(n.fen, { movable: true, move: n.move && { ...n.move, label: c?.label ?? n.label }, sound: false, effects, arrows: n.arrows ?? (c?.loss > 0.05 && c.reply.uci ? [arrow(c.reply.uci, 'threat')] : []) });
-    turn(n.fen.split(' ')[1]);
+    players(n.fen);
     if (c) board.evalBar(c.win, evalText(c.eval));
     else { const my = busy; api('eval', { fen: n.fen }).then((r) => { if (my === busy && alive()) board.evalBar(r.win, evalText(r.eval)); }, () => {}); }
     if (!answered) return btns('<button class="btn" data-a="retry">Coba lagi</button>' + (trail.length > base() ? '<button class="btn ghost" data-a="undo">Urungkan</button>' : '') + '<button class="btn ghost" data-a="show">Lihat jawaban</button><button class="btn ghost" data-a="skip">Lewati</button>');

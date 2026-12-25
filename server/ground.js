@@ -1,6 +1,7 @@
 // Fakta posisi yang dihitung program (bukan tebakan AI) + pemeriksa klaim di teks penjelasan.
 import { Chess } from 'chess.js';
 import { VALUE, materialSwing, see, winWhite } from './classify.js';
+import { neutral } from './voice.js';
 
 export const NAME = { p: 'pion', n: 'kuda', b: 'gajah', r: 'benteng', q: 'menteri', k: 'raja' };
 const FILES = [...'abcdefgh'], RANKS = [...'12345678'];
@@ -179,8 +180,13 @@ function scene(fen, student) {
   };
 }
 
-/** Semua fakta satu langkah: `data` untuk prompt, sisanya untuk pemeriksa klaim. */
+/** Semua fakta satu langkah: `data` untuk prompt, sisanya untuk pemeriksa klaim. `student` null: game orang lain, jadi pemainnya disebut Putih dan Hitam. */
 export function ground(r, student) {
+  if (student) return factsFor(r, student);
+  const g = factsFor(r, 'w');
+  return { ...g, neutral: true, data: JSON.parse(neutral(JSON.stringify(g.data))) };
+}
+function factsFor(r, student) {
   const mine = r.color === student, pov = (p) => (mine ? p : 1 - p);
   const best = replay(r.fenBefore, r.best.pv, student), reply = replay(r.fen, r.reply.pv, student, 8, r.fenBefore), played = replay(r.fenBefore, [r.uci], student);
   const sideWin = r.second ? (student === 'w' ? winWhite(r.second) : 1 - winWhite(r.second)) : null;
