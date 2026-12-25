@@ -12,6 +12,7 @@ Tiap langkah diberi label seperti di chess.com (Brilliant, Best, Mistake, Blunde
 - **Latihan** dari kesalahanmu sendiri atau dari partai pemain papan atas.
 - **Lawan Stockfish** dengan Elo yang bisa diatur, lalu review hasilnya.
 - **Analisis dari foto** papan catur.
+- **Tema papan dan background**, termasuk memakai foto sendiri.
 
 ## Menjalankan
 
@@ -83,6 +84,12 @@ Buka menu Main, geser slider Elo (1320–3190, batas dari Stockfish sendiri), pi
 
 Buka menu Foto, lalu seret, tempel (Cmd+V), atau pilih tangkapan layar papan catur. Claude membaca posisinya, kamu mencocokkannya, lalu Stockfish menghitung tiga langkah terbaik. Foto diperkecil di browser dan dikirim ke Claude lewat akunmu; hasilnya tidak disimpan ke riwayat.
 
+### Tampilan
+
+Tombol palet di menu membuka pilihan tema papan dan background. Pilihan langsung berlaku di semua halaman dan disimpan di browser itu saja. *Pakai foto sendiri* menjadikan fotomu background: fotonya dikecilkan, digelapkan supaya teks tetap terbaca, dan tidak dikirim ke mana pun. *Kembali ke bawaan* mengembalikan tampilan awal.
+
+Menambah tema cukup satu baris di `BOARDS` atau `BACKDROPS` dalam `public/js/theme.js`.
+
 ### Kuota Claude
 
 Tombol bintang di menu menentukan apakah Claude menjelaskan tiap game yang dibuka. Kalau dimatikan, Claude hanya bekerja saat kamu menekan *Minta Claude menjelaskan game ini* atau *Tanya Claude*. `COACH=off` mematikan penjelasan Claude sepenuhnya, dan tombolnya hilang.
@@ -134,4 +141,4 @@ Butuh Stockfish dan Node 22.22+ (untuk jsdom), tetapi tidak memakai internet ata
 
 - Papan interaktif: [chessground](https://github.com/lichess-org/chessground) (GPL-3.0)
 - Aturan catur: [chess.js](https://github.com/jhlywa/chess.js)
-- Gambar buah dan kotak papan dibuat oleh `scripts/pieces.mjs`. Latar ada di `public/bg.webp`; ganti berkas itu kalau mau foto lain.
+- Gambar buah dan kotak papan dibuat oleh `scripts/pieces.mjs`. Latar bawaan ada di `public/bg.webp`.

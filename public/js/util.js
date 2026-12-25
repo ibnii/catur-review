@@ -29,3 +29,11 @@ export function countUp(el, to, digits = 1) {
 export const evalText = (e) => e.winner ? '#' : e.mate !== undefined ? `M${Math.abs(e.mate)}` : `${e.cp > 0 ? '+' : e.cp < 0 ? '−' : ''}${Math.abs(e.cp / 100).toFixed(1)}`;
 /** Di bar, sisi yang unggul sudah terlihat dari letak angkanya, jadi tandanya dibuang. */
 export const barText = (t) => t.replace(/^[+−]/, '');
+/** Perkecil dan gambar ulang foto ke canvas: lebih ringan, dan metadata seperti lokasi ikut hilang. */
+export async function shrink(file, max = 1600) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('Gambar ini tidak bisa dibuka. Coba format JPG, PNG, atau WebP.'); });
+  const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv;
+}

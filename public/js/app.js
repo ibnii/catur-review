@@ -2,6 +2,8 @@ import { $, $$, esc, api, toast } from './util.js';
 import { UI } from './icons.js';
 import { prefs, savePrefs, play, speak } from './sfx.js';
 import { clearFx } from './fx.js';
+import { applyLook } from './theme.js';
+import { bindLook } from './look.js';
 import home from './home.js';
 import review from './review.js';
 import practice from './practice.js';
@@ -9,11 +11,13 @@ import insights from './insights.js';
 import photo from './photo.js';
 import versus from './versus.js';
 
+applyLook();
 const nav = $('#nav'), view = $('#view');
 export let profile = api('profile');
 nav.innerHTML = `<a class="logo" href="#/"><img src="/favicon.svg" alt=""><span>Catur Review</span></a>
 <a href="#/" data-k="home">${UI.games}<span>Game</span></a><a href="#/main" data-k="main">${UI.versus}<span>Main</span></a><a href="#/foto" data-k="foto">${UI.camera}<span>Foto</span></a><a href="#/latihan" data-k="latihan">${UI.target}<span>Latihan</span></a><a href="#/pola" data-k="pola">${UI.chart}<span>Pola</span></a>
-<div class="ratings"></div><div class="tog"><button id="snd"></button><button id="vox"></button><button id="ai" hidden></button></div>`;
+<div class="ratings"></div><div class="tog"><button id="snd"></button><button id="vox"></button><button id="look" aria-label="Tampilan" title="Tema papan dan background"></button><button id="ai" hidden></button></div>`;
+$('#look').innerHTML = UI.look; bindLook($('#look'));
 const toggles = () => {
   $('#snd').innerHTML = prefs.sound ? UI.sound : UI.mute; $('#snd').setAttribute('aria-label', prefs.sound ? 'Matikan suara' : 'Nyalakan suara'); $('#snd').title = 'Suara (M)';
   $('#vox').innerHTML = UI.voice; $('#vox').setAttribute('aria-pressed', prefs.voice); $('#vox').setAttribute('aria-label', 'Bacakan penjelasan'); $('#vox').title = 'Bacakan penjelasan dengan suara';

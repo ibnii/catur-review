@@ -1,4 +1,4 @@
-import { $, $$, esc, api, toast, evalText } from './util.js';
+import { $, $$, esc, api, toast, evalText, shrink } from './util.js';
 import { icon, LABELS, UI } from './icons.js';
 import { play } from './sfx.js';
 import { clearFx } from './fx.js';
@@ -13,15 +13,6 @@ const NAME = { w: 'Putih', b: 'Hitam' }, BAD = ['inaccuracy', 'mistake', 'blunde
 const RIGHTS = { K: 'Putih O-O', Q: 'Putih O-O-O', k: 'Hitam O-O', q: 'Hitam O-O-O' };
 const other = (c) => (c === 'w' ? 'b' : 'w');
 const turnSquare = (sq) => String.fromCharCode(201 - sq.charCodeAt(0)) + (9 - +sq[1]);
-
-/** Perkecil dan tulis ulang gambar: lebih cepat dikirim, dan metadata seperti lokasi ikut hilang. */
-async function shrink(file) {
-  const img = await createImageBitmap(file).catch(() => { throw new Error('Gambar ini tidak bisa dibuka. Coba format JPG, PNG, atau WebP.'); });
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
-  cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
-  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height);
-  return cv.toDataURL('image/jpeg', 0.92);
-}
 
 export default async function photo(view, { alive }) {
   let busy = 0, picks = 0, off = null, shot = null; // shot: foto sebagai data URL
@@ -41,7 +32,7 @@ export default async function photo(view, { alive }) {
     if (!file.type.startsWith('image/')) return toast('Itu bukan gambar. Pakai JPG, PNG, atau WebP.');
     // Penghitung sendiri: gambar yang gagal dibuka tidak boleh membatalkan analisis yang sedang tampil.
     const pick = ++picks;
-    let url; try { url = await shrink(file); } catch (e) { return toast(e.message); }
+    let url; try { url = (await shrink(file)).toDataURL('image/jpeg', 0.92); } catch (e) { return toast(e.message); }
     if (pick !== picks || !alive()) return;
     address(); shot = url;
     stage(`<section class="upload reading"><div class="coachbox"></div><img class="shot" src="${shot}" alt="Foto yang sedang dibaca" draggable="false"></section>`);
