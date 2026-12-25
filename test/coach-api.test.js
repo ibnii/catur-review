@@ -110,3 +110,17 @@ test('COACH=off: Claude tidak pernah dipanggil, teks tersimpan tetap tampil, dan
   assert.deepEqual([(await get(id)).coached, (await get(id)).claude], [false, true]);
   assert.equal((await ask(id)).body.summary, 'Awas Qxe5#.');
 });
+test('penjelasan otomatis bisa dimatikan, dan permintaan user tetap dilayani', async () => {
+  const id = await game(7), at = (port) => `http://localhost:${port}/api/settings`;
+  const save = async (data, port = PORT) => { const r = await fetch(at(port), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); return { status: r.status, body: await r.json() }; };
+  const read = async (port) => (await fetch(at(port))).json();
+  assert.deepEqual([await read(PORT), (await get(id)).auto], [{ claude: true, auto: true }, true], 'bawaannya menyala');
+  assert.deepEqual(await save({ auto: false }), { status: 200, body: { claude: true, auto: false } });
+  assert.deepEqual([await read(PORT), (await get(id)).auto, (await get(id)).claude], [{ claude: true, auto: false }, false, true]);
+  await claude({ draft: say(GOOD), review: say(GOOD), summary: '{"summary":"Awas Qxe5#."}' });
+  assert.equal((await ask(id)).body.summary, 'Awas Qxe5#.');
+  assert.equal((await save({ auto: 'ya' })).status, 400);
+  assert.deepEqual(await read(OFF), { claude: false, auto: false });
+  assert.equal((await save({ auto: true }, OFF)).status, 409, 'COACH=off tidak bisa dikalahkan dari halaman');
+  await save({ auto: true }); assert.equal((await get(id)).auto, true);
+});

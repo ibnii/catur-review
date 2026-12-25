@@ -1,4 +1,4 @@
-import { $, $$, esc, api, toast } from './util.js';
+import { $, $$, esc, analyse, api, toast } from './util.js';
 import { icon, UI } from './icons.js';
 import { play } from './sfx.js';
 import { profile, setProfile } from './app.js';
@@ -57,14 +57,17 @@ export default async function home(view, { alive }) {
   };
   $('#many', view).onclick = async (e) => {
     if (busy) return; busy = true;
-    const todo = shown().filter((g) => g.accuracy === null).slice(0, 10), btn = e.currentTarget;
+    const todo = shown().filter((g) => g.accuracy === null).slice(0, 10), btn = e.currentTarget; let ok = 0, bad = 0, why = '';
     for (let i = 0; i < todo.length && alive(); i++) {
       btn.textContent = `Menganalisis ${i + 1} dari ${todo.length}…`;
-      try { const r = await fetch('/api/analyze/' + todo[i].id); await r.text(); } catch { toast('Server lokal tidak merespons.'); break; }
+      try { await analyse(todo[i].id); ok++; } catch (x) { bad++; why = x.message; if (x.offline) break; }
       play('tick', i / 10);
     }
     busy = false;
-    if (alive()) { btn.textContent = 'Analisis 10 terbaru'; play('fanfare'); toast(todo.length ? `${todo.length} game selesai. Lihat halaman Pola.` : 'Semua game di daftar ini sudah dianalisis.'); await load(); }
+    if (!alive()) return;
+    btn.textContent = 'Analisis 10 terbaru'; play(bad ? 'wrong' : 'fanfare');
+    toast(!todo.length ? 'Semua game di daftar ini sudah dianalisis.' : !bad ? `${ok} game selesai. Lihat halaman Pola.` : ok ? `${ok} game selesai, ${bad} gagal: ${why}` : `Analisis gagal: ${why}`);
+    if (ok) await load();
   };
   await load();
 }

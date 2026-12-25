@@ -12,6 +12,10 @@ import { confetti } from './fx.js';
 const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const PHASE = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' };
 let coachDown = null;
+// Fokus terakhir dipindahkan dengan Tab? `:focus-visible` tidak cukup: sesudah klik mouse ia ikut menyala begitu tombol keyboard ditekan.
+let tabbed = false;
+addEventListener('keydown', (e) => { if (e.key === 'Tab') tabbed = true; }, true);
+addEventListener('pointerdown', () => { tabbed = false; }, true);
 
 export default async function review(view, { id, ply, alive }) {
   let data = await api('review/' + id);
@@ -23,7 +27,7 @@ export default async function review(view, { id, ply, alive }) {
 function mount(view, data, startPly, alive) {
   const { game, review } = data, rows = review.rows, me = game.color, foe = me === 'w' ? 'b' : 'w';
   const S = { w: review.white, b: review.black };
-  let cur = 0, auto = null, mode = 'game', busy = 0;
+  let cur = 0, auto = null, mode = 'game', busy = 0, asking = false;
   // at = posisi yang sedang dilihat, di game maupun di variasi. cur = nomor langkah game tempat posisi itu berada atau bercabang.
   const tree = makeTree(review.startFen, rows);
   let at = tree.root;
@@ -72,14 +76,18 @@ function mount(view, data, startPly, alive) {
     if (game.result === 'win') setTimeout(() => alive() && mode === 'summary' && confetti(), 500);
   }
   function coachChip() {
-    if (!coachDown || !alive()) return;
+    if (!alive()) return;
+    if (asking) { owl.extra.innerHTML = '<div class="down">Menghubungi Claude…</div>'; return; }
+    if (!coachDown && data.auto === false && !data.coached) { owl.extra.innerHTML = `<div class="down"><button class="linky" data-a="claude">${data.summary ? 'Perbarui penjelasan Claude' : 'Minta Claude menjelaskan game ini'}</button> (memakai kuota)</div>`; return; }
+    if (!coachDown) return;
     owl.extra.innerHTML = `<div class="down"><b>Pelatih Claude belum aktif.</b> ${esc(coachDown)} Sementara ini penjelasan dibuat dari data Stockfish. <button class="linky">Coba lagi</button></div>`;
-    $('.linky', owl.extra).onclick = () => { coachDown = null; owl.extra.innerHTML = '<div class="down">Menghubungi Claude…</div>'; askCoach(true); };
+    $('.linky', owl.extra).onclick = () => { coachDown = null; askCoach(true); coachChip(); };
   }
   async function askCoach(retry = false) {
     if (data.coached || coachDown) return;
+    asking = data.auto === false || retry;
     try {
-      const r = await api('coach/' + game.id, { retry }), texts = Object.values(r.moves); merge(r); data.coached = true;
+      const r = await api('coach/' + game.id, { retry }).finally(() => { asking = false; }), texts = Object.values(r.moves); merge(r); data.coached = true;
       // Game tanpa momen penting tidak punya apa pun yang baru untuk ditampilkan.
       if (!alive() || !(texts.length || r.summary)) return;
       if (r.coached === false) toast('Sebagian penjelasan belum selesai. Dicoba lagi saat game ini dibuka lagi.');
@@ -210,6 +218,7 @@ function mount(view, data, startPly, alive) {
     },
     flip: () => { board.flip(); play('click'); if (mode === 'summary') { board.show(review.startFen, { effects: false }); board.evalBar(0.5, '0.0'); players(); } else if (walking()) { paint(at); players(); } else select(at); },
     key: () => { stop(); startWalk(); const r = rows.find((x) => x.ply > cur && key(x)); r ? go(r.ply) : toast('Tidak ada momen penting lagi.'); },
+    claude: () => { askCoach(); coachChip(); },
     retry, sum: () => summary(), best: () => { const r = rows[cur - 1]; playLine(r.fenBefore, r.best.pv, `Ide ${esc(r.best.san[0])}`, `Seharusnya ${r.best.san.slice(0, 6).join(' ')}.`); },
     punish: () => { const r = rows[cur - 1]; playLine(r.fen, r.reply.pv, `Setelah ${esc(r.san)}`, `Lawan membalas ${r.reply.san.slice(0, 6).join(' ')}.`, r); },
     hint: () => { const r = rows[cur - 1]; board.shapes([{ orig: r.best.uci.slice(0, 2), brush: 'green' }]); play('click'); },
@@ -220,11 +229,13 @@ function mount(view, data, startPly, alive) {
   function onClick(e) { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](b); }
   function onKey(e) {
     if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName)) return;
+    // Tombol yang dipilih dengan Tab ditekan dengan Spasi, seperti di halaman lain. Sesudah klik mouse, Spasi tetap memutar game.
+    if (e.key === ' ' && tabbed && e.target.matches('button, a')) return;
     const k = { ArrowRight: 'next', ArrowLeft: 'prev', ArrowUp: 'first', ArrowDown: 'last', ' ': 'auto', n: 'key', f: 'flip' }[e.key];
     if (k) { e.preventDefault(); ACT[k](); }
   }
   addEventListener('keydown', onKey);
   if (startPly) { startWalk(); const n = Math.min(rows.length, startPly); at = tree.main[n - 1] ?? tree.root; go(n); } else summary();
-  askCoach();
+  if (data.auto !== false) askCoach();
   return () => { stop(); busy++; unbind(); removeEventListener('keydown', onKey); view.removeEventListener('click', onClick); board.destroy(); };
 }

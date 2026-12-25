@@ -1,13 +1,21 @@
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const OFFLINE = 'Server lokal tidak merespons. Jalankan lagi npm start.';
 export async function api(path, data) {
   let r;
   try { r = await fetch('/api/' + path, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}); }
-  catch { throw new Error('Server lokal tidak merespons. Jalankan lagi npm start.'); }
+  catch { throw new Error(OFFLINE); }
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error(j.error), { code: j.code });
   return j;
+}
+/** Analisis satu game sampai tuntas. Kegagalan disampaikan server di akhir alirannya, bukan lewat status HTTP. */
+export async function analyse(id) {
+  let text, last;
+  try { text = await (await fetch('/api/analyze/' + id)).text(); } catch { throw Object.assign(new Error(OFFLINE), { offline: true }); }
+  try { last = JSON.parse(text.trim().split('\n\n').at(-1).replace(/^data: /, '')); } catch { last = {}; }
+  if (last.type !== 'done') throw new Error(last.message ?? last.error ?? 'Analisisnya terputus.');
 }
 let timer;
 export function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 4200); }

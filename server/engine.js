@@ -11,7 +11,7 @@ class Engine {
     this.dead = null;
     this.proc = spawn(BIN, [], { stdio: ['pipe', 'pipe', 'ignore'] });
     const die = (e) => {
-      this.dead = e instanceof Error ? e : new Error('Stockfish berhenti tiba-tiba');
+      this.dead = e?.code === 'ENOENT' ? new Error('Stockfish tidak ditemukan. Pasang dengan: brew install stockfish') : e instanceof Error ? e : new Error('Stockfish berhenti tiba-tiba');
       this.waiters.splice(0).forEach((w) => w.reject(this.dead));
     };
     this.proc.on('error', die);

@@ -1,6 +1,7 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { writeJson } from './store.js';
 
 export const USER = (process.env.CHESS_USER || 'ibniandarta').toLowerCase();
 const PUB = `${process.env.CHESS_API || 'https://api.chess.com'}/pub`, API = `${PUB}/player/${encodeURIComponent(USER)}`;
@@ -29,8 +30,7 @@ export class ChessCom {
       const res = await ask(url);
       if (!res.ok) throw new Error(`chess.com membalas ${res.status}`);
       const data = await res.json();
-      await mkdir(this.dir, { recursive: true });
-      await writeFile(this.file(url), JSON.stringify(data));
+      await writeJson(this.file(url), data);
       this.mem.set(url, { at: Date.now(), data });
       return data;
     } catch (e) {
@@ -59,9 +59,15 @@ export class ChessCom {
     return { user: USER, rapid: pick('chess_rapid'), blitz: pick('chess_blitz'), bullet: pick('chess_bullet'),
       months: arch.archives.map((u) => u.split('/').slice(-2).join('/')).reverse() };
   }
+  /** Arsip bulan yang sudah lewat tidak berubah lagi, jadi simpanannya dipakai kalau diambil sesudah bulan itu habis.
+   *  Diberi jeda sehari karena data chess.com bisa telat. */
+  async settled(url, m) {
+    const [y, mo] = m.split('/').map(Number), at = await stat(this.file(url)).catch(() => null);
+    return at && at.mtimeMs > Date.UTC(y, mo, 2) ? this.saved(url) : null;
+  }
   async month(m) {
-    if (!/^\d{4}\/\d{2}$/.test(m)) throw new Error('Bulan tidak valid');
-    const { games } = await this.get(`${API}/games/${m}`);
+    if (!/^\d{4}\/\d{2}$/.test(m)) throw Object.assign(new Error('Bulan tidak valid'), { status: 400 });
+    const url = `${API}/games/${m}`, { games } = await this.settled(url, m) ?? await this.get(url);
     const list = games.filter((g) => g.rules === 'chess' && g.pgn).map((g) => this.shape(g)).reverse();
     list.forEach((g) => this.games.set(g.id, { ...g, month: m }));
     return list;

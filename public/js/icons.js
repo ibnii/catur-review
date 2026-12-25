@@ -26,6 +26,7 @@ export const UI = {
   refresh: ui('<path d="M20 11a8 8 0 10-2.300 6.200M20 4.500V11h-6.500"/>'),
   flip: ui('<path d="M7 4v14l-3-3M17 20V6l3 3"/>'), sound: ui('<path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/>'), mute: ui('<path d="M4 9v6h4l5 4V5L8 9zM17 9.500l5 5M22 9.500l-5 5"/>'),
   voice: ui('<path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5.500 11a6.500 6.500 0 0013 0M12 17.500V21"/>'), games: ui('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
+  spark: ui('<path d="M11 4l2 5.500 5.500 2-5.500 2-2 5.500-2-5.500-5.500-2 5.500-2zM19 16.500v4M17 18.500h4"/>'),
   versus: ui('<circle cx="12" cy="7" r="3.500"/><path d="M9 11h6M10.500 11c0 3-1 5-3 6.500h9c-2-1.500-3-3.500-3-6.500M6 20.500h12"/>'),
   camera: ui('<path d="M4 8h3l1.600-2.500h6.800L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>'),
   target: ui('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>'), chart: ui('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), back: ui('<path d="M19 12H5M11 6l-6 6 6 6"/>'), link: ui('<path d="M9 5H5v14h14v-4M14 4h6v6M20 4l-9 9"/>'),

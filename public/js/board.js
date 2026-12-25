@@ -12,13 +12,13 @@ const long = { w: 'white', b: 'black' };
 export function makeBoard(host, { orientation = 'w', onMove } = {}) {
   host.innerHTML = '<div class="evalbar"><i></i><b></b></div><div class="boardwrap"><div class="cg"></div><div class="over"></div></div>';
   const wrap = host.querySelector('.boardwrap'), over = host.querySelector('.over'), bar = host.querySelector('.evalbar');
-  let side = orientation, fen = null, base = [], state = null, peeking = false, fall;
+  let side = orientation, fen = null, base = [], state = null, peeking = false, fall, closePicker = null;
   const cg = Chessground(host.querySelector('.cg'), {
     orientation: long[side], coordinates: true, animation: { enabled: true, duration: 230 },
     movable: { free: false, color: undefined, showDests: true, events: { after: async (from, to) => {
       const g = new Chess(fen), opts = g.moves({ verbose: true }).filter((m) => m.from === from && m.to === to);
       const promo = opts.length > 1 ? await askPromotion(opts[0].color) : '';
-      onMove?.(from + to + promo);
+      if (promo !== null) onMove?.(from + to + promo);
     } } },
     premovable: { enabled: false }, drawable: { enabled: true }, highlight: { lastMove: true, check: true },
   });
@@ -26,11 +26,17 @@ export function makeBoard(host, { orientation = 'w', onMove } = {}) {
 
   const xy = (sq) => { let f = sq.charCodeAt(0) - 97, r = 8 - +sq[1]; if (side === 'b') { f = 7 - f; r = 7 - r; } return [f, r]; };
   const rect = (sq) => { const b = wrap.getBoundingClientRect(), s = b.width / 8, [f, r] = xy(sq); return { left: b.left + f * s, top: b.top + r * s, width: s, height: s }; };
+  /** Buah pilihan user, atau null kalau batal: lewat Escape, klik di luar pilihan, atau posisinya keburu berganti. */
   function askPromotion(color) {
     return new Promise((res) => {
       const d = document.createElement('div'); d.className = 'promo cg-wrap';
       d.innerHTML = [['q', 'queen', 'Menteri'], ['r', 'rook', 'Benteng'], ['b', 'bishop', 'Gajah'], ['n', 'knight', 'Kuda']].map(([k, n, t]) => `<button data-k="${k}" aria-label="${t}"><piece class="${long[color]} ${n}"></piece></button>`).join('');
-      d.onclick = (e) => { const b = e.target.closest('button'); if (b) { d.remove(); res(b.dataset.k); } };
+      closePicker = (choice = null) => { closePicker = null; d.remove(); removeEventListener('keydown', onKey, true); res(choice); };
+      // Pionnya sudah digeser di papan, jadi posisinya dipulihkan.
+      const cancel = () => { closePicker(); cg.set(state); draw(base); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } };
+      d.onclick = (e) => { const b = e.target.closest('button'); if (b) closePicker(b.dataset.k); else cancel(); };
+      addEventListener('keydown', onKey, true);
       wrap.append(d); d.querySelector('button').focus();
     });
   }
@@ -38,7 +44,7 @@ export function makeBoard(host, { orientation = 'w', onMove } = {}) {
     wrap, rect, cg, get side() { return side; }, get fen() { return fen; },
     /** Tampilkan posisi. move: {from,to,san,captured,label}, sound/fx opsional. */
     show(next, { move, movable = false, arrows = [], effects = true, sound = true } = {}) {
-      fen = next; peeking = false; wrap.classList.remove('peek'); standUp();
+      closePicker?.(); fen = next; peeking = false; wrap.classList.remove('peek'); standUp();
       const g = new Chess(fen), dests = new Map();
       if (movable) for (const m of g.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
       const label = move?.label;
@@ -75,7 +81,7 @@ export function makeBoard(host, { orientation = 'w', onMove } = {}) {
       bar.style.setProperty('--w', Math.max(0.03, Math.min(0.97, win))); bar.classList.toggle('flip', side === 'b');
       const b = bar.querySelector('b'); b.textContent = barText(text); b.classList.toggle('low', side === 'w' ? win < 0.5 : win >= 0.5); b.classList.toggle('dark', win >= 0.5);
     },
-    destroy() { ro.disconnect(); cg.destroy(); },
+    destroy() { closePicker?.(); ro.disconnect(); cg.destroy(); },
   };
   function draw(list) {
     over.querySelector('.arrows')?.remove();

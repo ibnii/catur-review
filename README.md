@@ -27,6 +27,8 @@ Langkah yang salah tetap di papan bersama balasan lawan. Mainkan lanjutannya unt
 
 **Riwayat langkah:** langkah yang kamu coba di luar game tampil sebagai variasi bercabang di bawah langkah aslinya. Mundur berjalan satu langkah di dalam variasi, dan variasi hilang saat halaman ditutup atau dimuat ulang.
 
+**Kuota Claude:** tombol bintang di menu menentukan apakah Claude menjelaskan tiap game yang dibuka. Kalau dimatikan, Claude hanya bekerja saat kamu menekan Minta Claude menjelaskan game ini atau Tanya Claude. Setelannya disimpan di `data/settings.json`. `COACH=off` tetap mematikan Claude sepenuhnya, dan tombolnya hilang.
+
 Tombol: panah kiri/kanan = langkah, spasi = putar otomatis, N = momen penting berikutnya, F = balik papan, M = suara.
 
 | Variabel | Default | Guna |
@@ -39,7 +41,8 @@ Tombol: panah kiri/kanan = langkah, spasi = putar otomatis, N = momen penting be
 | `COACH_MODEL` | `opus` | model Claude untuk penjelasan |
 | `PHOTO_MODEL` | `opus` | model Claude untuk membaca foto |
 
-Hasil analisis, penjelasan, dan progres latihan ada di `data/`. Label mengikuti ambang expected points yang dipublikasikan chess.com, jadi mirip tapi tidak selalu identik.
+Hasil analisis, penjelasan, dan progres latihan ada di `data/`, dan tidak ikut masuk git. Progres dan setelan punya cadangan satu versi (`.bak`); kalau berkasnya rusak, cadangan itu yang dipakai dan isi yang rusak disisihkan sebagai `.rusak-…`. `data/ringkas/` berisi ringkasan per game supaya halaman cepat terbuka; aman dihapus karena dihitung ulang sendiri, juga setiap kali analisis atau aturan penilaiannya berubah.
+ Label mengikuti ambang expected points yang dipublikasikan chess.com, jadi mirip tapi tidak selalu identik.
 Papan interaktif memakai chessground (GPL-3.0). Gambar buah dan kotak papan dibuat oleh `scripts/pieces.mjs`; latar ada di `public/bg.webp` (ganti file itu kalau mau foto lain).
 
 ## Cara penjelasan dibuat
@@ -52,3 +55,7 @@ Papan interaktif memakai chessground (GPL-3.0). Gambar buah dan kotak papan dibu
 Teks dari data engine disusun tanpa AI: pola taktik, ancaman yang dibiarkan, skak berulang, serta penjaga, penyerang, dan jalan buah yang berubah. Untuk tiap kesalahan, Stockfish juga ditanya apa yang diancam langkah terbaik dan apa yang diancam balasan lawan (`server/deepen.js`). Kalau sebabnya tidak bisa dibuktikan, teksnya berkata begitu. Ia juga menulis ringkasan game dari pola kesalahan yang berulang. Untuk memakai versi ini saja: `COACH=off npm start`.
 
 Kalau Claude gagal di tengah jalan, yang sudah jadi tetap disimpan di `data/coach/`, dan sisanya dilanjutkan saat gamenya dibuka lagi, paling banyak 3 kali. Sesudah itu pakai tombol Tanya Claude di langkahnya. Klaim yang diperbaiki pemeriksa dicatat di `salah`, alasan penolakan di `rejected`; keduanya tidak tampil di halaman.
+
+## Test
+
+`npm test` membutuhkan Stockfish dan Node 22.22+ (untuk jsdom), tetapi tidak memakai internet atau kuota Claude. Test tampilan (`test/pages.test.js`, `test/board.test.js`) membuka halaman sungguhan di jsdom lewat `scripts/dom.mjs`.

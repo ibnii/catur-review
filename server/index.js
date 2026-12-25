@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readFile, writeFile, mkdir, readdir, rename } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { join, extname, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
@@ -7,7 +7,9 @@ import { Chess } from 'chess.js';
 import { Pool } from './engine.js';
 import { ChessCom, USER, publicJson } from './chesscom.js';
 import { buildReview, parseGame, winWhite, sanLine } from './classify.js';
-import { fallback, recap, facts, MOTIF } from './explain.js';
+import { fallback, recap } from './explain.js';
+import { Digests, digest, quiz, summarise } from './digest.js';
+import { readJson, writeJson, readSafe, writeSafe } from './store.js';
 import { explainMoves, planCoach, mergeCoach, keyPlies, COACH_VERSION } from './coach.js';
 import { deepen, DEEP_VERSION } from './deepen.js';
 import { Versus } from './versus.js';
@@ -31,8 +33,6 @@ const cc = new ChessCom(DATA);
 const vs = new Versus(DATA, USER, (moves, elo) => rival.play(moves, { elo, movetime: 700 }));
 
 const ID = /^[0-9a-f-]{36}$/i;
-const readJson = async (f, d) => { try { return JSON.parse(await readFile(f, 'utf8')); } catch { return d; } };
-const writeJson = async (f, v) => { await mkdir(dirname(f), { recursive: true }); await writeFile(f + '.tmp', JSON.stringify(v)); await rename(f + '.tmp', f); };
 const path = (kind, id) => join(DATA, kind, `${id}.json`);
 class Http extends Error { constructor(s, m, c) { super(m); this.status = s; this.code = c; } }
 
@@ -42,7 +42,7 @@ async function findGame(id) {
   const saved = await readJson(path('analysis', id));
   if (saved) return saved.game;
   try { return await vs.game(id); } catch (e) { if (e.status !== 404) throw e; }
-  for (const m of (await cc.profile()).months.slice(0, 6)) { await cc.month(m); if (cc.games.has(id)) return cc.games.get(id); }
+  for (const m of (await cc.profile()).months) { await cc.month(m); if (cc.games.has(id)) return cc.games.get(id); }
   throw new Http(404, 'Game tidak ditemukan');
 }
 
@@ -55,6 +55,15 @@ async function loadReview(id) {
   const out = { game: saved.game, review: buildReview(saved.game.pgn, saved.evals, saved.game.tc), deep: saved.deep === DEEP_VERSION };
   memo.set(id, out);
   return out;
+}
+const settingsFile = join(DATA, 'settings.json');
+/** `auto`: Claude menjelaskan sendiri saat game dibuka. Kalau mati, Claude hanya menjawab yang diminta user. */
+const settings = async () => ({ claude: CLAUDE, auto: CLAUDE && (await readSafe(settingsFile, {})).auto !== false });
+async function saveSettings({ auto }) {
+  if (typeof auto !== 'boolean') throw new Http(400, 'Setelan tidak valid');
+  if (!CLAUDE) throw new Http(409, 'Claude sedang dimatikan (COACH=off).');
+  await writeSafe(settingsFile, { auto });
+  return settings();
 }
 const loadCoach = (id) => readJson(path('coach', id), { summary: null, moves: {} });
 // Teks tanpa AI dihitung sekali per langkah selama review-nya masih di memori.
@@ -71,7 +80,7 @@ async function payload(id) {
   const coach = await loadCoach(id), { game, review } = r;
   const rows = review.rows.map((row) => ({ ...row, coach: textFor(row, coach, game.color) }));
   const { pgn, ...g } = game;
-  return { game: g, review: { ...review, rows }, summary: coach.summary, brief: recap(review, game), keys: keyPlies(review.rows, game.color), coached: !CLAUDE || coach.v === COACH_VERSION, claude: CLAUDE };
+  return { game: g, review: { ...review, rows }, summary: coach.summary, brief: recap(review, game), keys: keyPlies(review.rows, game.color), coached: !CLAUDE || coach.v === COACH_VERSION, ...await settings() };
 }
 
 const running = new Map();
@@ -130,53 +139,16 @@ async function coachNow(id, plies, retry) {
   return reply(now);
 }
 
-async function allReviews() {
-  const files = await readdir(join(DATA, 'analysis')).catch(() => []);
-  const out = [];
-  for (const f of files) if (f.endsWith('.json')) { const r = await loadReview(f.slice(0, -5)); if (r) out.push(r); }
-  return out.sort((a, b) => b.game.end - a.game.end);
-}
-const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
-
-async function insights() {
-  // Pola menggambarkan game chess.com; game latihan lawan Stockfish tidak ikut dihitung.
-  const all = (await allReviews()).filter((r) => r.game.src !== 'stockfish');
-  const motifs = {}, openings = {}, phases = { opening: { n: 0, bad: 0 }, middlegame: { n: 0, bad: 0 }, endgame: { n: 0, bad: 0 } };
-  const speed = { fast: { n: 0, bad: 0 }, mid: { n: 0, bad: 0 }, slow: { n: 0, bad: 0 } };
-  const low = { n: 0, bad: 0 }, normal = { n: 0, bad: 0 };
-  const history = [];
-  for (const { game, review } of all) {
-    const side = game.color === 'w' ? review.white : review.black;
-    history.push({ id: game.id, accuracy: side.accuracy, result: game.result, end: game.end, type: game.type });
-    const o = (openings[(review.opening?.name ?? game.opening ?? 'Lainnya').split(':')[0]] ??= { games: 0, win: 0, draw: 0, loss: 0, acc: [] });
-    o.games++; o[game.result]++; if (side.accuracy !== null) o.acc.push(side.accuracy);
-    for (const r of review.rows) {
-      if (r.color !== game.color) continue;
-      const serious = BAD.slice(1).includes(r.label);
-      if (serious) {
-        const m = (motifs[facts(r).motif] ??= { count: 0, lost: 0, examples: [] });
-        m.count++; m.lost += r.loss; m.examples.push({ id: game.id, ply: r.ply, san: r.san, loss: r.loss, foe: game.foe.name, fen: r.fenBefore, color: r.color, uci: r.uci, best: { uci: r.best.uci, san: r.best.san[0] } });
-      }
-      if (r.label !== 'book' && r.label !== 'forced') { const p = phases[r.phase]; p.n++; if (serious) p.bad++; }
-      if (r.spent !== null && r.label !== 'book' && r.label !== 'forced') {
-        const b = speed[r.spent < 3 ? 'fast' : r.spent < 15 ? 'mid' : 'slow']; b.n++; if (serious) b.bad++;
-        const base = +game.tc.split('+')[0]; const c = r.clock < base * 0.15 ? low : normal; c.n++; if (serious) c.bad++;
-      }
-    }
-  }
-  const avg = (a) => (a.length ? Math.round((a.reduce((s, x) => s + x, 0) / a.length) * 10) / 10 : null);
-  return { games: all.length, history: history.reverse(), accuracy: avg(history.map((h) => h.accuracy).filter((x) => x !== null)),
-    phases,
-    motifs: Object.entries(motifs).map(([k, m]) => ({ key: k, name: MOTIF[k][0], tip: MOTIF[k][1], count: m.count, lost: m.lost, examples: m.examples.sort((a, b) => b.loss - a.loss).slice(0, 3) })).sort((a, b) => (a.key === 'positional') - (b.key === 'positional') || b.lost - a.lost),
-    speed, clock: { low, normal },
-    openings: Object.entries(openings).map(([name, o]) => ({ name, games: o.games, win: o.win, draw: o.draw, loss: o.loss, accuracy: avg(o.acc) })).sort((a, b) => b.games - a.games).slice(0, 8) };
-}
+/** Dibaca langsung dari berkas, bukan dari review di memori: penandanya mengikuti berkas itu. */
+const digests = new Digests(DATA, async (id) => {
+  const saved = await readJson(path('analysis', id));
+  try { return saved && digest({ game: saved.game, review: buildReview(saved.game.pgn, saved.evals, saved.game.tc) }); } catch (e) { console.error(`Analisis ${id} tidak terbaca:`, e.message); return null; }
+});
+// Pola menggambarkan game chess.com; game latihan lawan Stockfish tidak ikut dihitung.
+const insights = async () => summarise((await digests.all()).filter((g) => g.src !== 'stockfish'));
 
 const progressFile = join(DATA, 'progress.json'), topProgress = join(DATA, 'progress-top.json');
 const DAY = 86400000, STEPS = [1, 3, 7, 21];
-/** Bentuk soal yang dipakai halaman Latihan. */
-const quiz = (gameId, r, why) => ({ id: `${gameId}:${r.ply}`, fen: r.fenBefore, color: r.color, played: r.san, playedUci: r.uci, threat: r.threat, label: r.label, why: why.text, tip: why.lesson, by: why.by,
-  best: { uci: r.best.uci, san: r.best.san, pv: r.best.pv, aim: r.best.aim }, reply: r.reply, loss: r.loss });
 /** `puzzles` hanya soal yang belum pernah dicoba. Yang pernah dicoba dan sudah boleh diulang ada di `again`, supaya soal lama tidak muncul tanpa diminta. */
 function schedule(list, prog) {
   const now = Date.now(), done = Object.values(prog);
@@ -184,14 +156,11 @@ function schedule(list, prog) {
 }
 async function puzzles() {
   const out = [];
-  for (const { game, review } of await allReviews()) {
-    const told = (await readJson(path('coach', game.id), { moves: {} })).moves;
-    for (const r of review.rows) {
-      if (r.color !== game.color || !['mistake', 'miss', 'blunder'].includes(r.label) || r.winBefore < 0.15) continue;
-      out.push({ ...quiz(game.id, r, told[r.ply] ?? engineText(r, game.color)), motif: facts(r).motif, foe: game.foe.name, type: game.type, last: review.rows[r.ply - 2]?.uci ?? null });
-    }
+  for (const { id, wrong } of await digests.all()) {
+    const told = (await readJson(path('coach', id), { moves: {} })).moves;
+    for (const { ply, drill, ...p } of wrong) if (drill) out.push({ ...p, ...(told[ply] && { why: told[ply].text, tip: told[ply].lesson, by: told[ply].by }) });
   }
-  return schedule(out.sort((a, b) => b.loss - a.loss), await readJson(progressFile, {}));
+  return schedule(out.sort((a, b) => b.loss - a.loss), await readSafe(progressFile, {}));
 }
 /** Soal baru dari game sendiri: analisis satu game terbaru yang belum pernah dianalisis. Permintaan bersamaan menumpang. */
 let mining = null;
@@ -212,7 +181,7 @@ const top = new TopGames(DATA, { fetchJson: publicJson, analyse: (fen, o) => hun
   make: ({ pgn, id, ...game }, r) => ({ ...quiz(id, r, engineText(r, r.color)), game }) });
 async function topPuzzles(phase) {
   top.warm();
-  const list = await top.list(phase), ids = new Set(list.map((p) => p.id)), prog = await readJson(topProgress, {});
+  const list = await top.list(phase), ids = new Set(list.map((p) => p.id)), prog = await readSafe(topProgress, {});
   return schedule(list, Object.fromEntries(Object.entries(prog).filter(([id]) => ids.has(id))));
 }
 async function drills() {
@@ -224,11 +193,11 @@ let progLock = Promise.resolve();
 async function saveProgress(id, ok) {
   const progressAt = await top.has(id) ? topProgress : progressFile;
   return (progLock = progLock.catch(() => {}).then(async () => {
-    const prog = await readJson(progressAt, {});
+    const prog = await readSafe(progressAt, {});
     const p = prog[id] ?? { level: 0, tries: 0 };
     p.tries++; p.level = ok ? Math.min(p.level + 1, STEPS.length) : 0; p.due = ok ? Date.now() + STEPS[p.level - 1] * DAY : 0;
     prog[id] = p;
-    await writeJson(progressAt, prog);
+    await writeSafe(progressAt, prog);
     return p;
   }));
 }
@@ -322,18 +291,19 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') {
       if (kind === 'profile') return send(await cc.profile());
       if (kind === 'games') {
-        const done = await allReviews(), acc = new Map(done.map((d) => [d.game.id, (d.game.color === 'w' ? d.review.white : d.review.black)]));
+        const acc = new Map((await digests.all()).map((d) => [d.id, d]));
         return send((await cc.month(u.searchParams.get('month') ?? '')).map(({ pgn, ...g }) => ({ ...g, moves: Math.ceil((pgn.match(/\[%clk/g) ?? []).length / 2), accuracy: acc.get(g.id)?.accuracy ?? null, counts: acc.get(g.id)?.counts ?? null })));
       }
       if (kind === 'review') { if (!ID.test(id)) throw new Http(400, 'ID tidak valid'); return send(await payload(id)); }
       if (kind === 'vs') {
         if (id) { if (!ID.test(id)) throw new Http(400, 'ID tidak valid'); return send(await vs.get(id)); }
-        const acc = new Map((await allReviews()).map((d) => [d.game.id, d.game.color === 'w' ? d.review.white : d.review.black]));
+        const acc = new Map((await digests.all()).map((d) => [d.id, d]));
         return send((await vs.list()).map((g) => ({ ...g, accuracy: acc.get(g.id)?.accuracy ?? null })));
       }
       if (kind === 'insights') return send(await insights());
       if (kind === 'puzzles') return send(id ? await topPuzzles(phaseIn(id)) : await puzzles());
       if (kind === 'drills') return send(await drills());
+      if (kind === 'settings') return send(await settings());
       if (kind === 'analyze') {
         if (!ID.test(id)) throw new Http(400, 'ID tidak valid');
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
@@ -349,6 +319,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       const b = await body(req, kind === 'photo' ? 12e6 : 1e5);
       if (kind === 'refresh') return send(await cc.refresh());
+      if (kind === 'settings') return send(await saveSettings(b));
       if (kind === 'check') return send(await check(String(b.fen), String(b.move)));
       if (kind === 'position') return send(await position(String(b.fen), b.move ? String(b.move) : null));
       if (kind === 'eval') return send(await evaluate(String(b.fen)));

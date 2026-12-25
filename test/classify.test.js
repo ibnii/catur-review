@@ -76,3 +76,15 @@ test('akurasi 100 bila tanpa kerugian; mat di akhir game', () => {
   assert.equal(r.rows[3].winAfter, 1); assert.equal(r.rows[3].loss, 0);
   assert.equal(r.rows[2].label === 'blunder' || r.rows[2].label === 'book', true);
 });
+test('pertukaran dihitung dari buah yang menyerang petaknya saja', () => {
+  // Menyusun seluruh langkah legal di tiap petak membuat daftar game butuh beberapa detik.
+  const real = Chess.prototype.moves; let made = 0;
+  Chess.prototype.moves = function (o) { const r = real.call(this, o); made += r.length; return r; };
+  // dxe4 menang kuda. Nxe4 hanya mengambil pion lalu kudanya dimakan Nf6, jadi Putih tidak membalas.
+  try { assert.equal(see(new Chess('r3k2r/pp3ppp/2n1bn2/3p4/4N3/2N1B3/PP3PPP/R3K2R b KQkq - 0 1'), 'e4'), 3); } finally { Chess.prototype.moves = real; }
+  assert.ok(made < 40, `${made} langkah disusun`);
+});
+test('penyerang yang terpaku tidak bisa menangkap, en passant bisa', () => {
+  assert.equal(see(new Chess('4k3/8/8/4n3/8/3B4/8/4RK2 b - - 0 1'), 'd3'), 0, 'kuda e5 terpaku ke raja');
+  assert.equal(see(new Chess('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'), 'd6'), 1);
+});

@@ -18,9 +18,8 @@ const uci = (m) => m.from + m.to + (m.promotion ?? '');
 
 /** Static exchange evaluation: keuntungan bersih pihak yang jalan bila mulai menangkap di `sq`. */
 export function see(game, sq) {
-  // Menyusun daftar langkah itu mahal, dan kebanyakan petak tidak diserang sama sekali.
-  if (!game.isAttacked(sq, game.turn())) return 0;
-  const caps = game.moves({ verbose: true }).filter((m) => m.to === sq && m.captured);
+  // Menyusun daftar langkah itu mahal, jadi cukup langkah dari buah yang menyerang petak ini.
+  const caps = game.attackers(sq, game.turn()).flatMap((from) => game.moves({ square: from, verbose: true })).filter((m) => m.to === sq && m.captured);
   if (!caps.length) return 0;
   caps.sort((a, b) => VALUE[a.piece] - VALUE[b.piece]);
   const m = caps[0];
