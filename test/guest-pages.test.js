@@ -9,12 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEEP_VERSION } from '../server/deepen.js';
 import { openDom, until } from '../scripts/dom.mjs';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 6800 + (process.pid % 150), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, PGN = '1. e4 e5 2. Qh5 Ke7 3. Qxe5# 1-0';
+const PORT = await freePort(), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, PGN = '1. e4 e5 2. Qh5 Ke7 3. Qxe5# 1-0';
 const raw = (n, white, black) => ({ uuid: uuid(n), rules: 'chess', pgn: PGN, url: `https://www.chess.com/game/live/${n}`, time_class: 'blitz', time_control: '180', end_time: Date.UTC(2026, 11, 5) / 1000, eco: '', white: { username: white, rating: 2000, result: 'win' }, black: { username: black, rating: 2100, result: 'checkmated' } });
 const GAMES = { hikaru: [raw(1, 'Alfa', 'Hikaru'), raw(2, 'Hikaru', 'Bravo')], murid: [raw(3, 'Alfa', 'Murid')], kosong: null };
 let fake, proc, dir;
-const $ = (s) => document.querySelector(s), text = (s) => $(s).textContent;
+const $ = (s) => document.querySelector(s), text = (s) => $(s)?.textContent ?? '';
 const go = async (hash, ready) => { location.hash = hash; return until(() => $(ready), `${hash} (${ready})`); };
 const open = (value) => { $('#target').value = value; $('.open button').click(); };
 
@@ -41,7 +42,7 @@ before(async () => {
   await import('../public/js/app.js');
   await until(() => $('.game'), 'daftar game');
 });
-after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true }); window.close(); });
+after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); window.close(); });
 
 test('isian yang salah dijelaskan di bawah kotaknya, dan isinya tidak hilang', async () => {
   open('https://lichess.org/abc'); await until(() => /chess\.com/.test(text('.open .warn')), 'pesan salah');

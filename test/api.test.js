@@ -5,8 +5,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 4700 + (process.pid % 200), FOTO3 = '6k1/5p1p/p2p2p1/1p1P4/6n1/PPB5/1P2r1PP/1B5K w - - 0 1';
+const PORT = await freePort(), FOTO3 = '6k1/5p1p/p2p2p1/1p1P4/6n1/PPB5/1P2r1PP/1B5K w - - 0 1';
 let proc, dir;
 const post = async (path, data) => { const r = await fetch(`http://localhost:${PORT}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); return { status: r.status, body: await r.json() }; };
 
@@ -19,7 +20,7 @@ before(async () => {
   proc = spawn(process.execPath, [new URL('../server/index.js', import.meta.url).pathname], { env: { ...process.env, PORT, DATA_DIR: dir, CLAUDE_BIN: fake }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { proc.stdout.once('data', ok); proc.once('exit', () => no(new Error('server tidak menyala'))); });
 });
-after(async () => { proc?.kill(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('posisi bebas: tiga langkah terbaik dan evaluasi dari sisi Putih', async () => {
   const { status, body } = await post('position', { fen: FOTO3 });

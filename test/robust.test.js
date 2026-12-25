@@ -7,8 +7,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 6200 + (process.pid % 150), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const PORT = await freePort(), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const game = (n) => ({ uuid: uuid(n), rules: 'chess', pgn: '1. e4 e5 1-0', url: '', time_class: 'rapid', time_control: '600', end_time: n, eco: '',
   white: { username: 'murid', rating: 900, result: 'win' }, black: { username: 'lawan', rating: 900, result: 'resigned' } });
 // Dua belas bulan tahun 2020, satu game tiap bulan: game 1 di Januari.
@@ -31,7 +32,7 @@ before(async () => {
   }).listen(0, '127.0.0.1');
   await once(fake, 'listening'); dir = await mkdtemp(join(tmpdir(), 'catur-tahan-')); await start();
 });
-after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('tautan ke game yang sudah lama tetap menemukan gamenya', async () => {
   const [first] = await events(uuid(1));

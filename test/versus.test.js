@@ -6,8 +6,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Versus, outcome, replay, undoCount } from '../server/versus.js';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 5900 + (process.pid % 200), MATE = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
+const PORT = await freePort(), MATE = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
 let proc, dir;
 const get = async (path) => { const r = await fetch(`http://localhost:${PORT}/api/${path}`); return { status: r.status, body: await r.json() }; };
 const post = async (path, data) => { const r = await fetch(`http://localhost:${PORT}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); return { status: r.status, body: await r.json() }; };
@@ -17,7 +18,7 @@ before(async () => {
   proc = spawn(process.execPath, [new URL('../server/index.js', import.meta.url).pathname], { env: { ...process.env, PORT, DATA_DIR: dir, NODES: '2000', COACH: 'off', CHESS_API: 'http://127.0.0.1:1' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { proc.stdout.once('data', ok); proc.once('exit', () => no(new Error('server tidak menyala'))); });
 });
-after(async () => { proc?.kill(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('hasil dibaca dari sudut pandang pemain', () => {
   assert.deepEqual(outcome(replay(MATE), 'w'), { result: 'loss', reason: 'skakmat' });

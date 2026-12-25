@@ -9,8 +9,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEEP_VERSION } from '../server/deepen.js';
 import { openDom, press, until } from '../scripts/dom.mjs';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 6400 + (process.pid % 150), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const PORT = await freePort(), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const remote = (n, pgn) => ({ uuid: uuid(n), rules: 'chess', pgn, url: '', time_class: 'rapid', time_control: '600', end_time: n, eco: '',
   white: { username: 'murid', rating: 900, result: 'win' }, black: { username: `lawan${n}`, rating: 900, result: 'resigned' } });
 // Game 3 catatannya rusak: analisisnya pasti gagal.
@@ -41,7 +42,7 @@ process.stdin.resume().on('end', () => { require('fs').appendFileSync(${JSON.str
   await openDom({ server: `http://localhost:${PORT}`, hash: '#/' });
   await import('../public/js/app.js');
 });
-after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true }); window.close(); });
+after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); window.close(); });
 
 test('menu menandai halaman yang sedang dibuka untuk pembaca layar', async () => {
   await until(() => $('.game'), 'daftar game');

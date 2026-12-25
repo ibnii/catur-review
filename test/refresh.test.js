@@ -6,8 +6,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 5500 + (process.pid % 200);
+const PORT = await freePort();
 const uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const game = (n, rules = 'chess') => ({ uuid: uuid(n), rules, pgn: '1. e4 e5 1-0', url: '', time_class: 'rapid', time_control: '600', end_time: n, eco: '',
   white: { username: 'murid', rating: 900, result: 'win' }, black: { username: 'lawan', rating: 900, result: 'resigned' } });
@@ -28,7 +29,7 @@ before(async () => {
 });
 // Tiap test mulai dari server dan simpanan baru, dengan satu game yang sudah pernah tampil.
 beforeEach(async () => {
-  proc?.kill(); if (dir) await rm(dir, { recursive: true, force: true });
+  proc?.kill(); if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   remote = { name: 'murid', rating: 900, down: false, months: { '2026/12': [game(1)] } };
   dir = await mkdtemp(join(tmpdir(), 'catur-refresh-'));
   if (proc && proc.exitCode === null && proc.signalCode === null) await new Promise((ok) => proc.once('exit', ok));
@@ -36,7 +37,7 @@ beforeEach(async () => {
   await new Promise((ok, no) => { proc.stdout.once('data', ok); proc.once('exit', () => no(new Error('server tidak menyala'))); });
   assert.equal((await get('profile')).rapid.now, 900); assert.deepEqual(await ids('2026/12'), [uuid(1)]);
 });
-after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('game dan rating baru langsung terambil walau data lama belum semenit', async () => {
   remote.months['2026/12'].push(game(2)); remote.rating = 912;

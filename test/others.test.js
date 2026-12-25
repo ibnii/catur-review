@@ -7,8 +7,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 6600 + (process.pid % 150), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const PORT = await freePort(), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const TRAP = '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1';
 const at = (y, m, d) => Date.UTC(y, m - 1, d) / 1000;
 /** Satu game: `n` = UUID, `no` = nomor di link. */
@@ -51,7 +52,7 @@ before(async () => {
   }).listen(0, '127.0.0.1');
   await once(fake, 'listening'); dir = await mkdtemp(join(tmpdir(), 'catur-lain-')); await start();
 });
-after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('nomor yang sama bisa dua game berbeda: jenis di link yang menentukan', async () => {
   assert.deepEqual(await open('https://www.chess.com/game/live/501'), { status: 200, body: { kind: 'game', id: uuid(1) } });

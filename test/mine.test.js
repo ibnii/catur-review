@@ -6,8 +6,9 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 6000 + (process.pid % 150), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const PORT = await freePort(), uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const TRAP = '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1';
 const game = (n, pgn = TRAP) => ({ uuid: uuid(n), rules: 'chess', pgn, url: `https://www.chess.com/game/live/${n}`, time_class: 'blitz', time_control: '180', end_time: n, eco: '',
   white: { username: 'murid', rating: 900, result: 'checkmated' }, black: { username: `lawan${n}`, rating: 900, result: 'win' } });
@@ -29,7 +30,7 @@ before(async () => {
   proc = spawn(process.execPath, [new URL('../server/index.js', import.meta.url).pathname], { env: { ...process.env, PORT, DATA_DIR: dir, NODES: 60000, COACH: 'off', CHESS_USER: 'murid', CHESS_API: `http://localhost:${fake.address().port}` }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { proc.stdout.once('data', ok); proc.once('exit', () => no(new Error('server tidak menyala'))); });
 });
-after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill(); fake?.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 test('game terbaru yang belum dianalisis jadi soal; permintaan bersamaan menumpang', async () => {
   const [a, b] = await Promise.all([drill(), drill()]);

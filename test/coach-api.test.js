@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COACH_VERSION as V, MAX_TRIES } from '../server/coach.js';
 import { DEEP_VERSION } from '../server/deepen.js';
+import { freePort } from '../scripts/port.mjs';
 
-const PORT = 4950 + (process.pid % 200);
-const OFF = PORT + 300;
+const PORT = await freePort();
+const OFF = await freePort();
 let procs = [], dir;
 const uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const file = (kind, id) => join(dir, kind, `${id}.json`);
@@ -45,7 +46,7 @@ process.stdin.resume().on('end', () => { fs.appendFileSync(${JSON.stringify(join
     await new Promise((ok, no) => { proc.stdout.once('data', ok); proc.once('exit', () => no(new Error('server tidak menyala'))); });
   }));
 });
-after(async () => { procs.forEach((p) => p.kill()); await rm(dir, { recursive: true, force: true }); });
+after(async () => { procs.forEach((p) => p.kill()); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const say = (text, o) => JSON.stringify({ moves: { 4: { text, lesson: '', ...o } } });
 
 test('penjelasan disimpan walau ringkasan gagal, lalu hanya ringkasannya yang dilanjutkan', async () => {
