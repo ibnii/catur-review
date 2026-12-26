@@ -75,6 +75,13 @@ function isSacrifice(before, move) {
     h.loss - won >= 2 && (h.square === move.to || !was.has(h.square)));
 }
 
+/** Peluang menang terendah sesudah korban yang masih disebut brilliant. Sedikit di bawah 0,5: skor posisi seimbang selalu goyang beberapa per seratus pion. */
+const HOLDS = 0.45;
+
+/** Baris review yang mungkin korban brilliant. Batasnya longgar karena skor dangkal sering salah menilai korban; kepastiannya dari hitungan yang lebih dalam. */
+export const maybeBrilliant = (r) => r.label !== 'book' && r.label !== 'forced' && r.loss <= 0.1 && r.winAfter >= HOLDS - 0.1
+  && isSacrifice(r.fenBefore, { color: r.color, to: r.to, captured: r.captured, after: r.fen });
+
 export function classifyMove({ move, before, after, prev, isBook, legalCount, prevMove }) {
   const c = move.color;
   const top = pov(winWhite(before.lines[0]), c);
@@ -89,7 +96,7 @@ export function classifyMove({ move, before, after, prev, isBook, legalCount, pr
 
   if (loss <= 0.02) {
     const alreadyWon = second !== null && second > 0.95;
-    if (!alreadyWon && now >= 0.5 && after.over !== 'mate' && isSacrifice(move.before, move)) return res('brilliant');
+    if (!alreadyWon && now >= HOLDS && after.over !== 'mate' && isSacrifice(move.before, move)) return res('brilliant');
     const recapture = prevMove?.captured && move.captured && prevMove.to === move.to;
     const freebie = move.captured && see(new Chess(move.before), move.to) >= 1;
     if (isBest && after.over !== 'mate' && second !== null && top - second >= 0.1 && now >= 0.4 && !recapture && !freebie) return res('great');

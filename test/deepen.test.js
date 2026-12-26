@@ -83,3 +83,27 @@ test('kemajuan dilaporkan sampai selesai', async () => {
   const seen = []; await deepen(game, shallow(), engine((i) => (i >= 5 ? -300 : 0)).run, { nodes: 4000, step: (n, total) => seen.push([n, total]) });
   assert.deepEqual(seen.at(-1), [5, 5]);
 });
+
+// 3. Bxf7+ mengorbankan gajah. Dangkal: rugi sedikit, jadi labelnya cuma "good" dan bukan momen penting.
+const SAC = '1. e4 e5 2. Bc4 d6 3. Bxf7+ Ke7 *', sac = { pgn: SAC, tc: '600', color: 'b' };
+const sacFens = (() => { const g = new Chess(); g.loadPgn(SAC); const h = g.history({ verbose: true }); return [h[0].before, ...h.map((m) => m.after)]; })();
+const sacShallow = () => sacFens.map((f, i) => line(f, i >= 5 ? -40 : 0));
+const sacEngine = (score) => { const calls = []; return { calls, run: async (fen, o) => { const i = sacFens.indexOf(fen); calls.push({ i, fen, ...o }); return { ...line(fen, i < 0 ? 0 : score(i)), depth: 22 }; } }; };
+const deepOnes = (e) => e.calls.filter((c) => c.nodes === 4000).map((c) => c.i).sort();
+test('calon korban dihitung ulang sebelum dan sesudah langkahnya, walau labelnya biasa saja', async () => {
+  assert.equal(buildReview(SAC, sacShallow(), '600').rows[4].label, 'good');
+  const e = sacEngine(() => 0), out = await deepen(sac, sacShallow(), e.run, { nodes: 4000 });
+  assert.deepEqual(deepOnes(e), [4, 5]);
+  assert.equal(buildReview(SAC, out, '600').rows[4].label, 'brilliant');
+  assert.ok(out[4].threat, 'begitu jadi momen penting, ancaman lawannya ikut dicari');
+});
+test('analisis lama ikut memeriksa korbannya, dan ancaman yang sudah tersimpan tidak hilang', async () => {
+  const old = sacShallow(), threat = { cp: 7, pv: ['d8h4'] }; old[4].threat = threat;
+  const e = sacEngine(() => 0), out = await deepen(sac, old, e.run, { nodes: 4000, from: 2 });
+  assert.deepEqual(deepOnes(e), [4, 5]); assert.equal(out[4].threat, threat); assert.equal(out[4].depth, 22);
+  assert.equal(e.calls.length, 2, 'ancamannya tidak ditanyakan lagi');
+});
+test('korban yang jelas merugikan tidak dihitung ulang di analisis lama', async () => {
+  const e = sacEngine(() => 0); await deepen(sac, sacFens.map((f, i) => line(f, i >= 5 ? -400 : 0)), e.run, { nodes: 4000, from: 2 });
+  assert.deepEqual(deepOnes(e), []);
+});

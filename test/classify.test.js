@@ -53,6 +53,13 @@ test('brilliant: korban perwira yang benar, bukan tukar biasa', () => {
   assert.equal(label(o), 'brilliant');
   assert.equal(label({ ...o, before: ev([1500, 'd3h7'], [1400, 'e1g1']), after: ev([1500, 'f6h7']) }), 'best');
 });
+test('brilliant: korban di posisi seimbang tetap dihitung, korban yang membuat kalah tidak', () => {
+  // Firouzja vs Sindarov, 12... Nd4: kudanya bisa dimakan pion c3.
+  const move = mv('4kb1r/p1q2ppp/2n2n2/1p2p1N1/6b1/2P3Q1/PP1P1PPP/RNB1K2R b KQk - 2 12', 'Nd4');
+  const at = (cp) => label({ move, before: ev([cp, 'c6d4'], [cp + 14, 'g4f5']), after: ev([cp, 'b1a3']) });
+  assert.equal(at(-10), 'brilliant'); assert.equal(at(22), 'brilliant', 'selisih seperlima pion masih seimbang');
+  assert.equal(at(100), 'best');
+});
 test('sudut pandang hitam', () => {
   const fen = MID.replace(' w ', ' b ');
   assert.equal(label({ move: mv(fen, 'a6'), before: ev([0, 'g8f6'], [0, 'd7d6']), after: ev([400, 'f3e5']) }), 'blunder');
