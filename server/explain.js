@@ -310,6 +310,8 @@ function judge(r, f, { mine, who, Who, pos, foe, other, line }) {
 
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const spot = (r) => `${Math.ceil(r.ply / 2)}${r.color === 'w' ? '.' : '...'} ${r.san}`;
+/** PGN boleh tidak mencatat hasil. */
+const NO_RESULT = 'Hasil game ini tidak tercatat.';
 const ENDED = {
   win: { menyerah: 'karena lawan menyerah', 'waktu habis': 'karena waktu lawan habis', ditinggalkan: 'karena lawan meninggalkan game' },
   loss: { 'waktu habis': 'karena waktumu habis', ditinggalkan: 'karena kamu meninggalkan game' },
@@ -327,7 +329,7 @@ function habitOf(wrong) {
 /** Ringkasan game orang lain: hasil, kesalahan kedua pemain, titik terbesarnya, dan satu hal yang bisa dipelajari. `result` dari sudut pandang Putih. */
 function recapBoth(review, { result, reason }) {
   const [won, lost] = result === 'loss' ? [SIDE.b, SIDE.w] : [SIDE.w, SIDE.b], how = result === 'draw' ? ENDED.draw[reason] : ENDED.win[reason]?.replace('lawan', lost);
-  const head = `${result === 'draw' ? 'Hasilnya remis' : `${won} menang`}${reason ? ` ${how ?? `karena ${reason}`}` : ''}.`;
+  const head = !result ? NO_RESULT : `${result === 'draw' ? 'Hasilnya remis' : `${won} menang`}${reason ? ` ${how ?? `karena ${reason}`}` : ''}.`;
   const wrong = review.rows.filter((r) => WRONG.includes(r.label));
   if (!wrong.length) return `${head} Kedua pemain bermain bersih tanpa kesalahan berarti!`;
   const sides = ['w', 'b'].map((c) => ({ c, list: wrong.filter((r) => r.color === c) })).sort((a, b) => b.list.length - a.list.length);
@@ -343,7 +345,7 @@ function recapBoth(review, { result, reason }) {
 export function recap(review, game) {
   if (isGuest(game)) return recapBoth(review, game);
   const { color, result, reason } = game;
-  const head = `${{ win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[result]}${reason ? ` ${ENDED[result][reason] ?? `karena ${reason}`}` : ''}.`;
+  const head = !result ? NO_RESULT : `${{ win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[result]}${reason ? ` ${ENDED[result][reason] ?? `karena ${reason}`}` : ''}.`;
   const wrong = review.rows.filter((r) => r.color === color && WRONG.includes(r.label));
   if (!wrong.length) return `${head} Kamu bermain bersih tanpa kesalahan berarti!`;
   const { habit, same } = habitOf(wrong), worst = costliest(wrong), { why, lesson } = study(worst, true), repeats = same.length > 1;

@@ -79,7 +79,7 @@ function mount(view, data, startPly, alive) {
     $$('[data-n]', body).forEach((e) => countUp(e, +e.dataset.n));
     $('#start', body).onclick = () => { startWalk(); go(1); };
     $$('.tally button', body).forEach((b) => (b.onclick = () => { const r = rows.find((x) => x.label === b.dataset.l && x.color === b.dataset.c); startWalk(); go(r.ply); }));
-    const res = guest && game.result !== 'draw' ? `${esc(nameOf(game.result === 'win' ? me : foe))} menang` : { win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[game.result];
+    const res = !game.result ? 'Hasil tidak tercatat' : guest && game.result !== 'draw' ? `${esc(nameOf(game.result === 'win' ? me : foe))} menang` : { win: 'Kamu menang', loss: 'Kamu kalah', draw: 'Hasilnya remis' }[game.result];
     owl.say({ title: `<strong>${res}</strong>`, by: data.summary ? 'claude' : null, mood: guest ? 'calm' : game.result === 'win' ? 'best' : game.result === 'loss' ? 'worry' : 'calm', text: data.summary ?? data.brief ?? `${res}.` }).then(() => coachChip());
     if (game.result === 'win' && !guest) setTimeout(() => alive() && mode === 'summary' && confetti(), 500);
   }

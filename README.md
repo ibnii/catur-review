@@ -8,6 +8,7 @@ Tiap langkah diberi label seperti di chess.com (Brilliant, Best, Mistake, Blunde
 
 - **Review game** milikmu dari chess.com, langkah demi langkah, dengan papan yang bisa dicoba-coba.
 - **Game orang lain** lewat link game, link profil, atau username.
+- **Import PGN** dari Lichess, turnamen, atau aplikasi lain.
 - **Pola:** kesalahan yang paling sering berulang dan kapan biasanya terjadi.
 - **Latihan** dari kesalahanmu sendiri atau dari partai pemain papan atas.
 - **Lawan Stockfish** dengan Elo yang bisa diatur, lalu review hasilnya.
@@ -64,6 +65,15 @@ Tempel link game (live atau daily), link profil, atau username chess.com di kota
 - Varian seperti Chess960 dan game yang belum selesai tidak bisa dibuka.
 - Link dikenali lewat alamat situs chess.com yang tidak resmi. Kalau suatu saat berhenti bekerja, cari gamenya lewat username pemainnya.
 
+### Import PGN
+
+Buka *Import PGN* di halaman Game, tempel teksnya atau pilih file `.pgn`, lalu pilih kamu main sebagai siapa. Kalau filenya berisi banyak game, pilih satu dari daftarnya.
+
+- Game yang kamu mainkan ikut dihitung di Pola dan Latihan. *Bukan saya* membuat penjelasannya netral dan tidak dihitung.
+- Salah pilih sisi? Import lagi PGN yang sama dengan sisi yang benar; gamenya dipindahkan, tidak digandakan.
+- PGN chess.com dari game-mu sendiri membuka game aslinya.
+- Varian seperti Chess960 dan game dari posisi awal khusus tidak bisa dibuka.
+
 ### Pola
 
 Menampilkan satu kesalahan yang paling perlu diperbaiki lengkap dengan contoh di papan, kesalahan lain, dan kapan kamu paling sering salah (bagian game, lama berpikir, sisa waktu). Tombol *Latih kesalahan ini* membuka Latihan yang isinya hanya soal dari pola itu. Kesimpulan baru ditulis kalau datanya cukup dan bedanya jelas.
@@ -114,7 +124,7 @@ Hasil analisis, penjelasan, dan progres latihan ada di `data/`, dan tidak ikut m
 
 - Progres dan setelan punya cadangan satu versi (`.bak`). Kalau berkasnya rusak, cadangan itu yang dipakai dan isi yang rusak disisihkan sebagai `.rusak-…`.
 - `data/ringkas/` berisi ringkasan per game supaya halaman cepat terbuka. Aman dihapus: dihitung ulang sendiri, juga setiap kali analisis atau aturan penilaiannya berubah.
-- `data/top.json` dan `data/progress-top.json` berisi soal dari pemain top dan progresnya; `data/vs/` berisi game lawan Stockfish.
+- `data/top.json` dan `data/progress-top.json` berisi soal dari pemain top dan progresnya; `data/vs/` berisi game lawan Stockfish, dan `data/pgn/` berisi game import.
 
 ## Cara penjelasan dibuat
 

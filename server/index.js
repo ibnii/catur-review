@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { join, extname, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cpus } from 'node:os';
@@ -16,6 +16,8 @@ import { Versus } from './versus.js';
 import { readPhoto } from './photo.js';
 import { TopGames, PHASES } from './top.js';
 import { NAME, readTarget } from './links.js';
+import { Imports, readPgn } from './pgn.js';
+import { sideOf, splitGames } from '../public/js/pgn.js';
 import { named, studentOf } from './voice.js';
 import { issues } from '../public/js/position.js';
 
@@ -32,6 +34,7 @@ const hunt = new Pool(2, Math.max(1, Math.floor(Math.min(6, cpus().length - 3) /
 // Lawan main punya proses sendiri: batas Elo adalah setelan engine, dan tidak boleh terbawa ke analisis.
 const rival = new Pool(1, 1, 64);
 const cc = new ChessCom(DATA);
+const imports = new Imports(DATA);
 const vs = new Versus(DATA, USER, (moves, elo) => rival.play(moves, { elo, movetime: 700 }));
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -43,6 +46,8 @@ async function findGame(id) {
   if (cc.games.has(id)) return cc.games.get(id);
   const saved = await readJson(path('analysis', id));
   if (saved) return saved.game;
+  const kept = await imports.find(id);
+  if (kept) return kept.game;
   try { return await vs.game(id); } catch (e) { if (e.status !== 404) throw e; }
   for (const m of (await cc.profile()).months) { await cc.month(m); if (cc.games.has(id)) return cc.games.get(id); }
   return cc.lookup(id);
@@ -54,6 +59,28 @@ async function openTarget(text) {
   const own = t.user === USER;
   if (!own) await cc.guest(t.user);
   return { ...t, own };
+}
+/** PGN chess.com dari game user sendiri: pakai game aslinya, supaya tidak terhitung dua kali di Pola. */
+async function original({ headers }) {
+  const link = [headers.Link, headers.Site].find((s) => /chess\.com\/.*\d/i.test(s ?? ''));
+  if (!link || sideOf(headers, USER) === 'lain') return null;
+  try { const t = readTarget(link), g = t.kind === 'game' && await cc.lookup(t.id, t.type); return g && !g.src ? g.id : null; } catch { return null; }
+}
+/** Mengimpor ulang dengan sisi lain memindahkan game itu ke sisi baru; hitungan Stockfish-nya dipakai lagi. */
+async function importPgn(text, side) {
+  const game = readPgn(text, side, USER), { id } = game, [one] = splitGames(text), own = await original(one);
+  if (own) return { id: own };
+  const same = (g) => g.src === game.src && g.color === game.color, old = await imports.find(id), saved = await readJson(path('analysis', id));
+  if (old && same(old.game) && (!saved || same(saved.game))) return { id };
+  if (running.has(id) || [...coaching.keys()].some((k) => k.startsWith(`${id}|`))) throw new Http(409, 'Game ini sedang dianalisis. Tunggu sampai selesai, lalu ganti sisinya.');
+  await imports.save(game);
+  if (saved) {
+    // Penjelasan lama ditulis untuk sisi yang lain, dan momen pentingnya bisa berbeda.
+    await rm(path('coach', id), { force: true });
+    await writeJson(path('analysis', id), { game, nodes: saved.nodes, evals: saved.evals });
+  }
+  memo.delete(id);
+  return { id };
 }
 const playerIn = (name) => { if (!NAME.test(name ?? '')) throw new Http(400, 'Username tidak valid'); return name.toLowerCase(); };
 
@@ -143,7 +170,7 @@ async function coachNow(id, plies, retry) {
   if (!CLAUDE && plies) throw new Http(409, 'Claude sedang dimatikan (COACH=off).');
   const store = await loadCoach(id), plan = CLAUDE && planCoach(store, review.rows, student, { plies, retry });
   if (!plan) return reply(store);
-  const res = await explainMoves(review, student, plan.plies, { win: 'menang', loss: 'kalah', draw: 'remis' }[game.result], plan);
+  const res = await explainMoves(review, student, plan.plies, { win: 'menang', loss: 'kalah', draw: 'remis' }[game.result] ?? '(hasil tidak tercatat)', plan);
   if (res.error && !res.error.code) console.error(res.error);
   const got = res.done || res.summary || Object.keys({ ...res.moves, ...res.rejected }).length > 0;
   const now = mergeCoach(await loadCoach(id), res, plan);
@@ -158,8 +185,8 @@ const digests = new Digests(DATA, async (id) => {
   const saved = await readJson(path('analysis', id));
   try { return saved && digest({ game: saved.game, review: buildReview(saved.game.pgn, saved.evals, saved.game.tc) }); } catch (e) { console.error(`Analisis ${id} tidak terbaca:`, e.message); return null; }
 });
-// Pola menggambarkan game chess.com milik user; game latihan lawan Stockfish dan game orang lain tidak ikut dihitung.
-const insights = async () => summarise((await digests.all()).filter((g) => !g.src));
+// Pola menggambarkan game user melawan orang, dari chess.com atau PGN; game lawan Stockfish dan game orang lain tidak ikut dihitung.
+const insights = async () => summarise((await digests.all()).filter((g) => !g.src || g.src === 'pgn'));
 
 const progressFile = join(DATA, 'progress.json'), topProgress = join(DATA, 'progress-top.json');
 const DAY = 86400000, STEPS = [1, 3, 7, 21];
@@ -316,6 +343,10 @@ const server = http.createServer(async (req, res) => {
         const acc = new Map((await digests.all()).map((d) => [d.id, d]));
         return send((await vs.list()).map((g) => ({ ...g, accuracy: acc.get(g.id)?.accuracy ?? null })));
       }
+      if (kind === 'pgn') {
+        const acc = new Map((await digests.all()).map((d) => [d.id, d]));
+        return send((await imports.list()).map((g) => ({ ...g, accuracy: acc.get(g.id)?.accuracy ?? null })));
+      }
       if (kind === 'insights') return send(await insights());
       if (kind === 'puzzles') return send(id ? await topPuzzles(phaseIn(id)) : await puzzles());
       if (kind === 'drills') return send(await drills());
@@ -333,9 +364,10 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (req.method === 'POST') {
-      const b = await body(req, kind === 'photo' ? 12e6 : 1e5);
+      const b = await body(req, kind === 'photo' ? 12e6 : kind === 'pgn' ? 1e6 : 1e5);
       if (kind === 'refresh') return send(await cc.refresh());
       if (kind === 'open') return send(await openTarget(b.text));
+      if (kind === 'pgn') return send(await importPgn(String(b.text ?? ''), b.side));
       if (kind === 'settings') return send(await saveSettings(b));
       if (kind === 'check') return send(await check(String(b.fen), String(b.move)));
       if (kind === 'position') return send(await position(String(b.fen), b.move ? String(b.move) : null));

@@ -69,7 +69,7 @@ export function summarise(list) {
   const pour = (into, from) => { for (const k in into) { into[k].n += from[k].n; into[k].bad += from[k].bad; } };
   for (const g of list) {
     const o = (openings[g.opening] ??= { games: 0, win: 0, draw: 0, loss: 0, acc: [] });
-    o.games++; o[g.result]++; if (g.accuracy !== null) o.acc.push(g.accuracy);
+    o.games++; if (g.result) o[g.result]++; if (g.accuracy !== null) o.acc.push(g.accuracy);
     pour(phases, g.phases); pour(speed, g.speed); pour(clock, g.clock);
     for (const w of g.wrong) {
       const m = (motifs[w.motif] ??= { count: 0, lost: 0, examples: [] });

@@ -105,7 +105,7 @@ export class Versus {
     return all.sort((a, b) => b.end - a.end).map(({ moves, ...d }) => ({ ...d, moves: Math.ceil(moves.length / 2), opening: opening(replay(moves)) }));
   }
 }
-function opening(g) {
+export function opening(g) {
   const h = g.history({ verbose: true });
   return h.length ? findBook([h[0].before, ...h.map((m) => m.after)]).opening?.name ?? '' : '';
 }

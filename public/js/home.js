@@ -2,6 +2,7 @@ import { $, $$, esc, analyse, api, toast } from './util.js';
 import { icon, UI } from './icons.js';
 import { play } from './sfx.js';
 import { profile, setProfile } from './app.js';
+import { IMPORT, bindImport } from './import.js';
 
 /** Filter diingat per pemain; kunci kosong = game user sendiri. */
 const states = new Map();
@@ -42,10 +43,11 @@ export default async function home(view, { alive, who = null }) {
     : `<header class="top"><div><h1>Mau bedah game yang mana?</h1><p>Game ${esc(p.user)} dari chess.com, dianalisis Stockfish di Mac kamu.</p></div>
   <div class="acts"><button class="btn ghost" id="refresh" title="Ambil game terbaru dari chess.com">${UI.refresh}<span>Refresh</span></button><button class="btn ghost" id="many">Analisis 10 terbaru</button></div></header>`;
   if (who && !p.months.length) { view.innerHTML = `${head}${OPEN}<div class="empty"><p>${esc(p.user)} belum punya game di chess.com.</p></div>`; return bindOpen(view, alive, who); }
-  view.innerHTML = `${head}${OPEN}
+  view.innerHTML = `${head}${OPEN}${who ? '' : IMPORT}
   <div class="filters"><select id="month" aria-label="Bulan">${months()}</select>
   ${chips('type', [['all', 'Semua'], ['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet']])}${chips('result', [['all', 'Semua hasil'], ['win', 'Menang'], ['loss', 'Kalah'], ['draw', 'Remis']])}</div><div id="list" class="games"></div>`;
   bindOpen(view, alive, who);
+  if (!who) bindImport(view, alive, p.user);
   const list = $('#list', view);
   const shown = () => games.filter((g) => (state.type === 'all' || g.type === state.type) && (state.result === 'all' || g.result === state.result));
   function draw() {
