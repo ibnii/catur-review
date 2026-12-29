@@ -8,7 +8,7 @@ Tiap langkah diberi label seperti di chess.com (Brilliant, Best, Mistake, Blunde
 
 *Partai Opera (Paul Morphy, 1858), dibuka lewat Import PGN.*
 
-**Isi:** [Fitur](#fitur) · [Menjalankan](#menjalankan) · [Cara pakai](#cara-pakai) · [Setelan](#setelan) · [Data dan privasi](#data-dan-privasi) · [Cara penjelasan dibuat](#cara-penjelasan-dibuat) · [Test](#test) · [Kredit](#kredit)
+**Isi:** [Fitur](#fitur) · [Menjalankan](#menjalankan) · [Cara pakai](#cara-pakai) · [Setelan](#setelan) · [Data dan privasi](#data-dan-privasi) · [Cara penjelasan dibuat](#cara-penjelasan-dibuat) · [Test](#test) · [Kredit](#kredit) · [Lisensi](#lisensi)
 
 ## Fitur
 
@@ -166,3 +166,7 @@ Butuh Stockfish dan Node 22.22+ (untuk jsdom), tetapi tidak memakai internet ata
 - Papan interaktif: [chessground](https://github.com/lichess-org/chessground) (GPL-3.0)
 - Aturan catur: [chess.js](https://github.com/jhlywa/chess.js)
 - Gambar buah dan kotak papan dibuat oleh `scripts/pieces.mjs`. Latar bawaan ada di `public/bg.webp`.
+
+## Lisensi
+
+[GPL-3.0](LICENSE) atau versi yang lebih baru. Kamu boleh memakai, mengubah, dan menyebarkannya, asalkan versi yang kamu sebarkan tetap berlisensi sama dan kode sumbernya tersedia.
