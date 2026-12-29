@@ -4,6 +4,12 @@ Review game chess.com di komputer sendiri, dengan Stockfish lokal dan penjelasan
 
 Tiap langkah diberi label seperti di chess.com (Brilliant, Best, Mistake, Blunder, dan seterusnya), lengkap dengan sebab, akibat, dan langkah yang lebih baik. Kesalahanmu lalu dikumpulkan menjadi pola dan soal latihan.
 
+![Halaman review: korban menteri Paul Morphy diberi label Brilliant, lengkap dengan penjelasannya](docs/screenshots/review.webp)
+
+*Partai Opera (Paul Morphy, 1858), dibuka lewat Import PGN.*
+
+**Isi:** [Fitur](#fitur) · [Menjalankan](#menjalankan) · [Cara pakai](#cara-pakai) · [Setelan](#setelan) · [Data dan privasi](#data-dan-privasi) · [Cara penjelasan dibuat](#cara-penjelasan-dibuat) · [Test](#test) · [Kredit](#kredit)
+
 ## Fitur
 
 - **Review game** milikmu dari chess.com, langkah demi langkah, dengan papan yang bisa dicoba-coba.
@@ -76,6 +82,8 @@ Buka *Import PGN* di halaman Game, tempel teksnya atau pilih file `.pgn`, lalu p
 
 ### Pola
 
+![Halaman Pola: kesalahan yang perlu diperbaiki dulu, dengan contoh di papan](docs/screenshots/pola.webp)
+
 Menampilkan satu kesalahan yang paling perlu diperbaiki lengkap dengan contoh di papan, kesalahan lain, dan kapan kamu paling sering salah (bagian game, lama berpikir, sisa waktu). Tombol *Latih kesalahan ini* membuka Latihan yang isinya hanya soal dari pola itu. Kesimpulan baru ditulis kalau datanya cukup dan bedanya jelas.
 
 ### Latihan
@@ -88,6 +96,8 @@ Langkah yang salah tetap di papan bersama balasan lawan. Mainkan lanjutannya unt
 
 ### Lawan Stockfish
 
+![Halaman Main: slider Elo, pilihan warna, dan game sebelumnya](docs/screenshots/lawan-stockfish.webp)
+
 Buka menu Main, geser slider Elo (1320–3190, batas dari Stockfish sendiri), pilih warna, lalu main. Game bisa dilanjutkan kapan saja dan bisa direview setelah selesai. Kesalahannya masuk Latihan setelah direview, tetapi tidak dihitung di Pola. Skala Elo Stockfish tidak sama persis dengan rating chess.com.
 
 ### Analisis dari foto
@@ -95,6 +105,8 @@ Buka menu Main, geser slider Elo (1320–3190, batas dari Stockfish sendiri), pi
 Buka menu Foto, lalu seret, tempel (Cmd+V), atau pilih tangkapan layar papan catur. Claude membaca posisinya, kamu mencocokkannya, lalu Stockfish menghitung tiga langkah terbaik. Foto diperkecil di browser dan dikirim ke Claude lewat akunmu; hasilnya tidak disimpan ke riwayat.
 
 ### Tampilan
+
+![Pilihan tema papan dan background](docs/screenshots/tema.webp)
 
 Tombol palet di menu membuka pilihan tema papan dan background. Pilihan langsung berlaku di semua halaman dan disimpan di browser itu saja. *Pakai foto sendiri* menjadikan fotomu background: fotonya dikecilkan, digelapkan supaya teks tetap terbaca, dan tidak dikirim ke mana pun. *Kembali ke bawaan* mengembalikan tampilan awal.
 
@@ -118,7 +130,9 @@ Ditulis sebelum perintahnya, misalnya `COACH=off npm start`.
 | `COACH_MODEL` | `opus` | Model Claude untuk penjelasan |
 | `PHOTO_MODEL` | `opus` | Model Claude untuk membaca foto |
 
-## Data
+## Data dan privasi
+
+Tidak perlu API key atau password chess.com. Server hanya bisa dibuka dari komputermu sendiri (`127.0.0.1`). Aplikasi mengambil data publik dari chess.com; isi game yang dibuka dan foto papan dikirim ke Claude lewat akunmu. Penjelasan otomatisnya menyala secara bawaan; lihat [Kuota Claude](#kuota-claude) untuk mematikannya.
 
 Hasil analisis, penjelasan, dan progres latihan ada di `data/`, dan tidak ikut masuk git.
 
