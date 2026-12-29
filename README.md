@@ -165,7 +165,7 @@ Butuh Stockfish dan Node 22.22+ (untuk jsdom), tetapi tidak memakai internet ata
 
 - Papan interaktif: [chessground](https://github.com/lichess-org/chessground) (GPL-3.0)
 - Aturan catur: [chess.js](https://github.com/jhlywa/chess.js)
-- Gambar buah dan kotak papan dibuat oleh `scripts/pieces.mjs`. Latar bawaan ada di `public/bg.webp`.
+- Gambar buah dan kotak papan dibuat oleh `scripts/pieces.mjs`. Latar bawaan `public/bg.webp` dirender dengan Blender oleh `scripts/backdrop.py`.
 
 ## Lisensi
 
